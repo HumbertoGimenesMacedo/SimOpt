@@ -1,0 +1,28 @@
+var searchData=
+[
+  ['rangetostring_0',['rangetostring',['../namespaceCatch.html#ae162dc66b7767a52e7e4283915fd3d9f',1,'Catch::rangeToString(std::vector&lt; bool, Allocator &gt; const &amp;v)'],['../namespaceCatch.html#af13494e925a793e3e7143c6ce6f442c2',1,'Catch::rangeToString(Range const &amp;range)'],['../namespaceCatch_1_1Detail.html#ac954cf158347a76a5b0c3f4fa9a9fa52',1,'Catch::Detail::rangeToString(InputIterator first, Sentinel last)']]],
+  ['rawmemorytostring_1',['rawmemorytostring',['../namespaceCatch_1_1Detail.html#a371620ed524abfcae5c3772bf49b563a',1,'Catch::Detail::rawMemoryToString(const T &amp;object)'],['../namespaceCatch_1_1Detail.html#ac5d6c510e565ee5bddcc2236194ce29e',1,'Catch::Detail::rawMemoryToString(const void *object, std::size_t size)']]],
+  ['readme_2emd_2',['README.md',['../README_8md.html',1,'']]],
+  ['regexmatcher_3',['regexmatcher',['../structCatch_1_1Matchers_1_1StdString_1_1RegexMatcher.html',1,'Catch::Matchers::StdString::RegexMatcher'],['../structCatch_1_1Matchers_1_1StdString_1_1RegexMatcher.html#ab914deb885fe25558c41ab368c6b3916',1,'Catch::Matchers::StdString::RegexMatcher::RegexMatcher()']]],
+  ['register_5ftest_5fcase_4',['REGISTER_TEST_CASE',['../catch_8hpp.html#a784b9192db328b4f21186f9b26e4146e',1,'catch.hpp']]],
+  ['registerenum_5',['registerenum',['../structCatch_1_1IMutableEnumValuesRegistry.html#a56e9726c383ed48731621c7183730310',1,'Catch::IMutableEnumValuesRegistry::registerEnum(StringRef enumName, StringRef allEnums, std::vector&lt; int &gt; const &amp;values)=0'],['../structCatch_1_1IMutableEnumValuesRegistry.html#ac1f8c7d3d97100ec30e09a3866f69904',1,'Catch::IMutableEnumValuesRegistry::registerEnum(StringRef enumName, StringRef allEnums, std::initializer_list&lt; E &gt; values)']]],
+  ['registrarfortagaliases_6',['registrarfortagaliases',['../structCatch_1_1RegistrarForTagAliases.html',1,'Catch::RegistrarForTagAliases'],['../structCatch_1_1RegistrarForTagAliases.html#ae4e45830e4763bcd65d55d8db9167b69',1,'Catch::RegistrarForTagAliases::RegistrarForTagAliases()']]],
+  ['repeat_7',['repeat',['../namespaceCatch_1_1Generators.html#a510cc0d72a7bab8f967827e695b981ba',1,'Catch::Generators']]],
+  ['repeatgenerator_8',['repeatgenerator',['../classCatch_1_1Generators_1_1RepeatGenerator.html#a3aee12c4f9c2c04823ca3c75a20f234f',1,'Catch::Generators::RepeatGenerator::RepeatGenerator()'],['../classCatch_1_1Generators_1_1RepeatGenerator.html',1,'Catch::Generators::RepeatGenerator&lt; T &gt;']]],
+  ['replaceinplace_9',['replaceInPlace',['../namespaceCatch.html#afe4e6770da547e43e9e4eeaa05f946ea',1,'Catch']]],
+  ['require_10',['REQUIRE',['../catch_8hpp.html#ad57835ba8f1bb419a865ada6bd011a85',1,'catch.hpp']]],
+  ['require_5ffalse_11',['REQUIRE_FALSE',['../catch_8hpp.html#ada5065594bafc152162761ace47c1dcb',1,'catch.hpp']]],
+  ['require_5fnothrow_12',['REQUIRE_NOTHROW',['../catch_8hpp.html#ab0148f0dfca438f7aa01974e9c33216a',1,'catch.hpp']]],
+  ['require_5fthat_13',['REQUIRE_THAT',['../catch_8hpp.html#ac1354db6f3e9c1e0a8eda0eea7ff1f0a',1,'catch.hpp']]],
+  ['require_5fthrows_14',['REQUIRE_THROWS',['../catch_8hpp.html#ae3c33faa1d31a2bb0811dac74b994e3e',1,'catch.hpp']]],
+  ['require_5fthrows_5fas_15',['REQUIRE_THROWS_AS',['../catch_8hpp.html#ae24a059e3c28ff3eea69be48282f5f81',1,'catch.hpp']]],
+  ['require_5fthrows_5fmatches_16',['REQUIRE_THROWS_MATCHES',['../catch_8hpp.html#a54473a48ac2ac55bfe1165b69e1b8010',1,'catch.hpp']]],
+  ['require_5fthrows_5fwith_17',['REQUIRE_THROWS_WITH',['../catch_8hpp.html#aa39a017db507132071d2819f087b2f28',1,'catch.hpp']]],
+  ['result_5ftype_18',['result_type',['../classCatch_1_1SimplePcg32.html#a220ca38f6d16804c6e99937a673ec3ff',1,'Catch::SimplePcg32']]],
+  ['resultdisposition_19',['resultdisposition',['../structCatch_1_1AssertionInfo.html#a60353b3632ab2f827162f2b2d6911073',1,'Catch::AssertionInfo::resultDisposition'],['../structCatch_1_1ResultDisposition.html',1,'Catch::ResultDisposition']]],
+  ['resultwas_20',['ResultWas',['../structCatch_1_1ResultWas.html',1,'Catch']]],
+  ['reusablestringstream_21',['reusablestringstream',['../classCatch_1_1ReusableStringStream.html',1,'Catch::ReusableStringStream'],['../classCatch_1_1ReusableStringStream.html#a9b3f8c52b0d2d63ffd825297a9c09781',1,'Catch::ReusableStringStream::ReusableStringStream()']]],
+  ['rng_22',['rng',['../namespaceCatch.html#a66ea553511cbbc59d99e1720d8da514e',1,'Catch']]],
+  ['rngseed_23',['rngSeed',['../namespaceCatch.html#acf5ea05e942d2d7fe79111e12754ed76',1,'Catch']]],
+  ['runcontext_24',['RunContext',['../classCatch_1_1LazyExpression.html#af3aa096bb29a772bc534830f29a2ce7a',1,'Catch::LazyExpression']]]
+];

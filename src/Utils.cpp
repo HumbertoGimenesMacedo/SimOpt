@@ -1,0 +1,52 @@
+#include "Utils.hpp"
+#include <cmath>
+#include <sstream>
+
+/**
+ * @brief Compare two double values within a given tolerance.
+ */
+bool Utils::areDoublesEqual(double a, double b, double tol) {
+    return std::abs(a - b) <= tol;
+}
+
+/**
+ * @brief Compare two vectors (arma::vec or std::vector<double>) for approximate equality.
+ */
+template <typename VecType>
+bool Utils::areVectorsEqual(const VecType& a, const VecType& b, double tol) {
+    if (a.size() != b.size()) return false;
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        if (!areDoublesEqual(a[i], b[i], tol)) return false;
+    }
+    return true;
+}
+
+// Explicit template instantiations
+template bool Utils::areVectorsEqual<arma::vec>(const arma::vec&, const arma::vec&, double);
+template bool Utils::areVectorsEqual<std::vector<double>>(const std::vector<double>&, const std::vector<double>&, double);
+
+/**
+ * @brief Validate a std::vector<double> for history data.
+ */
+void Utils::validateHistoryVector(const std::vector<double>& vec, const std::string& name) {
+    for (std::size_t i = 0; i < vec.size(); ++i) {
+        if (!std::isfinite(vec[i])) {
+            std::ostringstream oss;
+            oss << "Invalid value in " << name << " at index " << i << ": " << vec[i];
+            throw std::invalid_argument(oss.str());
+        }
+    }
+}
+
+/**
+ * @brief Validate a std::vector<int> for solver/adjoint usage tracking.
+ */
+void Utils::validateIntVector(const std::vector<int>& vec, const std::string& name) {
+    for (std::size_t i = 0; i < vec.size(); ++i) {
+        if (vec[i] < 0) {
+            std::ostringstream oss;
+            oss << "Negative value in " << name << " at index " << i << ": " << vec[i];
+            throw std::invalid_argument(oss.str());
+        }
+    }
+}

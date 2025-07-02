@@ -1,0 +1,51 @@
+# === Build Artifacts ===
+/bin/
+/build/
+/outputs/
+
+# === Temporary and Log Files ===
+*.log
+*.tmp
+*.out
+*.bak
+
+# === IDE/Editor Config ===
+.vscode/
+.idea/
+
+# === OS-Specific Garbage ===
+.DS_Store
+Thumbs.db
+
+# === Editor/Backup Files ===
+*~
+*.swp
+
+# === Object and Library Files ===
+*.o
+*.a
+*.so
+*.lib
+
+# === Generated Content ===
+*.csv
+*.json
+*.pdf
+*.png
+*.svg
+
+# === LaTeX Outputs (if used) ===
+*.aux
+*.toc
+*.lof
+*.lot
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+
+# === Python Cache (if plotting in Python) ===
+__pycache__/
+*.pyc
+
+# === Miscellaneous ===
+*.test  # Only if your build system generates .test binaries

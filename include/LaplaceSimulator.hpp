@@ -1,0 +1,185 @@
+#ifndef LAPLACESIMULATOR_HPP
+#define LAPLACESIMULATOR_HPP
+
+#include "Simulator.hpp"
+#include <armadillo>
+
+/**
+ * @class LaplaceSimulator
+ * @brief Concrete simulator for Laplace PDE with a polynomial boundary condition.
+ */
+class LaplaceSimulator : public Simulator {
+public:
+    /**
+     * @brief Construct a Laplace simulator.
+     * @param L Domain length.
+     * @param M Grid size.
+     * @param p Polynomial degree for the non-zero boundary condition.
+     */
+    LaplaceSimulator(double L, int M, int p);
+
+    /**
+     * @brief Destructor.
+     */
+    ~LaplaceSimulator() override = default;
+
+    /**
+     * @brief Initialize internal data structures (mesh, matrices, etc.).
+     */
+    void initialize() override;
+
+    /**
+     * @brief Generate a “cloud” of sample points for the Dirichlet boundary,
+     *        evaluate the analytic solution at those points, and mark them in
+     *        the Z_ and selected_ arrays.
+     *
+     * This method performs a Latin-Hypercube–style sampling over the M_+1 bins:
+     *  - Builds subinterval “bins” along each axis using x_,
+     *  - Randomly selects one of the four corners of each bin, without replacement,
+     *  - Evaluates the analytic solution at each sampled (x,y),
+     *  - Maps each (x,y) back to the nearest grid indices,
+     *  - Stores the solution in Z_(row,col) and sets selected_(row,col)=true,
+     *  - Finally, forces the two corner points (0,S) and (S,S) to be included.
+     *
+     * @note Uses x_, M_, Z_, selected_ and the analytic_solution(...) helper.
+     */
+    void generateCloud();
+
+    /**
+     * @brief Compute the analytic solution of the Laplace problem at given sample points.
+     *
+     * This helper evaluates the series solution
+     * \f[
+     *   u(x,y) \;=\;\sum_{n=1,3,5,\dots} \frac{8}{n^3\pi^3\sinh(n\pi)}\,
+     *             \sinh(n\pi\,x)\,\sin(n\pi\,y),
+     * \f]
+     * truncating once terms fall below a tolerance.
+     *
+     * @param samples A 2×N matrix where row 0 holds x-coordinates and row 1 holds y-coordinates.
+     * @return An arma::vec of length N containing u(x_i,y_i) for each column of `samples`.
+     */
+    arma::vec analyticalSolution(const arma::mat& samples) const;
+
+    /**
+     * @brief Solve the primal Laplace equation.
+     * @param z Design vector.
+     * @param tauR Residual tolerance.
+     * @param u Output solution matrix.
+     * @param status Status object filled with solver information.
+     */
+    void solvePrimal(const arma::vec& z, double tauR,
+                     arma::mat& u, SolverStatus& status) override;
+
+    /**
+     * @brief Evaluate the objective function.
+     * @param u Primal solution.
+     * @param z Design vector.
+     * @return Scalar objective value.
+     */
+    double evaluateObjective(const arma::mat& u, const arma::vec& z) const override;
+
+    /**
+     * @brief Solve the adjoint system and compute gradient.
+     * @param u Primal solution.
+     * @param tauPsi Residual tolerance for the adjoint solve.
+     * @param dFdz Output gradient.
+     * @param adjointResidual Final residual of the adjoint solve.
+     */
+    void solveAdjoint(const arma::mat& u, double tauPsi,
+                      arma::vec& dFdz, double& adjointResidual) override;
+
+    /**
+     * @brief Compute adjoint-based gradient.
+     * @param z Design vector.
+     * @param tauPsi Tolerance for both primal and adjoint solves.
+     * @param dFdz Output gradient vector.
+     * @param adjointResidual Final adjoint residual.
+     */
+    void evaluateGradient(const arma::vec& z, double tauPsi,
+                          arma::vec& dFdz, double& adjointResidual) override;
+
+    /**
+     * @brief Compute gradient using finite differences (for validation).
+     * @param z Design vector.
+     * @param epsilon Perturbation size.
+     * @param dFdz Output: approximated gradient.
+     */
+    void computeFiniteDifferenceGradient(const arma::vec& z, double epsilon,
+                                         arma::vec& dFdz) override;
+
+    /**
+     * @brief Set the domain length \f$L\f$.
+     * @param L Domain length (must be positive and finite).
+     * @throws std::invalid_argument if L is not valid.
+     */
+    void setDomainLength(double L);
+
+    /**
+     * @brief Set the number of interior grid points \f$M\f$.
+     * @param M Number of interior points (must be ≥ 1).
+     * @throws std::invalid_argument if M is invalid.
+     */
+    void setNumInteriorPoints(int M);
+
+    /**
+     * @brief Set the polynomial degree \f$p\f$ for boundary condition.
+     * @param p Degree of the polynomial (must be ≥ 0).
+     * @throws std::invalid_argument if p is negative.
+     */
+    void setPolynomialDegree(int p);
+
+private:
+    // === Problem Setup ===
+    double L_; ///< Domain length
+    int M_;    ///< Number of interior points
+    int p_;    ///< Degree of boundary polynomial
+    int N_;    ///< Number of elements in beta sequence
+    int P_;    ///< Total grid points in one direction (M + 2)
+
+    // === Mesh Geometry ===
+    double h_;           ///< Grid spacing
+    double hSquared_;    ///< h^2
+    double invHSquared_; ///< 1/h^2
+    double offDiag_;     ///< -1/h^2 (off-diagonal value)
+    arma::vec x_;        ///< Discrete x coordinates
+    arma::vec points_;   ///< Points used in ADI method
+
+    // === Beta Sequence for ADI ===
+    double betaL_, betaH_;
+    arma::vec betaSequence_;
+
+    // === Mesh Spans ===
+    arma::span interior_;
+    arma::span interiorp1_;
+    arma::span interiorm1_;
+
+    // === ADI Solver Matrices ===
+    arma::mat bandMatrix_;
+    arma::mat f_;
+    arma::mat phi_, lPhi_, c_;
+
+    // === State and Boundary Conditions ===
+    arma::mat Z_;         ///< Reference values
+    arma::mat selected_; ///< Selection mask (Boolean)
+
+    // === Linear System Components ===
+    arma::mat Tt_, B_;
+    arma::sp_mat Tt_sparse_, B_sparse_;
+
+    // === Gradient Calculation ===
+    arma::mat dRdz_;
+
+    // === Algorithm Parameters ===
+    double omega_;
+
+    /// How much the residual must shrink (factor of “best”) to reset stagnation.
+    static constexpr double IMPROV_THRESHOLD    = 0.9999;
+
+    /// How many iterations in a row you can go without improvement.
+    static constexpr int    MAX_STAGNATION      = 10;
+
+    /// Absolute cap on ADI iterations before giving up.
+    static constexpr int    MAX_SOLVER_ITERATIONS = 1000000;
+};
+
+#endif // LAPLACESIMULATOR_HPP
