@@ -65,3 +65,194 @@ void LinearAlgebra::scalarThomas(double aBar,
         }
     }
 }
+
+void LinearAlgebra::blockSparseProduct(int M, int P,
+                                       const arma::sp_mat& Tt,
+                                       const arma::sp_mat& B,
+                                       const arma::vec& x,
+                                       arma::vec& y,
+                                       bool zeroY)
+{
+    const std::size_t totalSize = static_cast<std::size_t>(M) * P;
+
+    if (zeroY) {
+        y.zeros(totalSize);
+    }
+
+    const double* x_ptr = x.memptr();
+    double* y_ptr = y.memptr();
+
+    arma::vec x_block(P);
+    arma::vec result_block(P);
+
+    for (int i = 0; i < M; ++i) {
+        std::size_t idx = static_cast<std::size_t>(i) * P;
+        std::memcpy(x_block.memptr(), x_ptr + idx, P * sizeof(double));
+
+        result_block = Tt * x_block;
+
+        if (i > 0) {
+            std::memcpy(x_block.memptr(), x_ptr + idx - P, P * sizeof(double));
+            result_block += B * x_block;
+        }
+
+        if (i < M - 1) {
+            std::memcpy(x_block.memptr(), x_ptr + idx + P, P * sizeof(double));
+            result_block += B * x_block;
+        }
+
+        std::memcpy(y_ptr + idx, result_block.memptr(), P * sizeof(double));
+    }
+}
+
+void LinearAlgebra::sorPreconditioner(int M, int P,
+                                     const arma::sp_mat& B,
+                                     const arma::vec& v,
+                                     arma::vec& z)
+{
+    const std::size_t totalSize = static_cast<std::size_t>(M) * P;
+    z.zeros(totalSize);
+
+    // === Precompute omega * B to save multiplications ===
+    double omega = std::clamp(2.08188 - 2.52909 / std::pow(double(M), 0.59664), 1.0, 2.0);
+    arma::sp_mat Bomega = omega * B;  // Safe: scales and stores as sparse
+
+
+    // Temporary vectors reused each iteration
+    arma::vec rhs(P, arma::fill::zeros);
+    arma::vec rhs_internal(P - 2, arma::fill::zeros);
+    arma::vec z_internal(P - 2, arma::fill::zeros);
+    arma::vec z_block(P, arma::fill::zeros);
+
+    const double* v_ptr = v.memptr();
+    double* z_ptr = z.memptr();
+
+    for (std::size_t start = 0; start < totalSize; start += P) {
+       // std::size_t end = start + P - 1;
+        int blockIdx = static_cast<int>(start / P);
+
+        // Load rhs = omega * v[start:end]
+        for (int k = 0; k < P; ++k)
+            rhs(k) = v_ptr[start + k];
+
+        if (blockIdx > 0) {
+            std::size_t prev = start - P;
+            arma::vec z_prev(z_ptr + prev, P, false, true);  // external memory
+            rhs -= Bomega * z_prev;
+        }
+
+        // Solve internal system
+        rhs_internal = rhs.subvec(1, P - 2);
+        LinearAlgebra::scalarThomas(1.0, -4.0, 1.0, rhs_internal, z_internal);
+
+        // Fill full block with boundary corrections
+        z_block.subvec(1, P - 2) = z_internal;
+        z_block(0)     = rhs(0)     - z_block(1);
+        z_block(P - 1) = rhs(P - 1) - z_block(P - 2);
+
+        // Copy result to z[start:end]
+        std::memcpy(z_ptr + start, z_block.memptr(), P * sizeof(double));
+    }
+}
+
+void LinearAlgebra::arnoldi(const arma::vec& z, int m,
+                       arma::mat& Q, arma::mat& H, int& k_arnold,
+                       const std::function<void(const arma::vec&, arma::vec&)>& applyA,
+                       const std::function<void(const arma::vec&, arma::vec&)>& applyPrecond)
+{
+    const double tol = 1e-12;
+    int n = z.n_elem;
+
+    Q.zeros(n, m + 1);
+    H.zeros(m + 1, m);
+
+    arma::vec q = z / arma::norm(z);
+    Q.col(0) = q;
+
+    for (int k = 0; k < m; ++k) {
+        arma::vec Aq(q.n_elem, arma::fill::zeros);
+        applyA(q, Aq);  // A * q
+
+        arma::vec w(q.n_elem, arma::fill::zeros);
+        applyPrecond(Aq, w); // M^{-1} * A * q
+
+        for (int j = 0; j <= k; ++j) {
+            H(j, k) = arma::dot(Q.col(j), w);
+            w -= H(j, k) * Q.col(j);
+        }
+
+        // Reorthogonalization step (optional but recommended)
+        for (int j = 0; j <= k; ++j) {
+            double correction = arma::dot(Q.col(j), w);
+            H(j, k) += correction;
+            w -= correction * Q.col(j);
+        }
+
+        H(k + 1, k) = arma::norm(w);
+
+        if (H(k + 1, k) > tol) {
+            q = w / H(k + 1, k);
+            Q.col(k + 1) = q;
+        } else {
+            k_arnold = k;
+            Q = Q.cols(0, k);
+            H = H.submat(0, 0, k, k);
+            return;
+        }
+    }
+
+    k_arnold = m;
+    Q = Q.cols(0, m);
+    // H remains (m+1)-by-m for full Krylov projection
+}
+
+void LinearAlgebra::gmres(const arma::vec& b, double tol, int m, int maxRestart,
+                  arma::vec& x, double& finalResidual,
+                  int M, int P,
+                  const arma::sp_mat& Tt,
+                  const arma::sp_mat& B) {
+
+    const int n = b.n_elem;
+    x.zeros(n);
+
+    arma::vec r = b;
+    double trueResidual = arma::norm(r);
+    int iter = 0;
+
+    while (trueResidual > tol && iter < maxRestart) {
+        // Preconditioned residual z = M^{-1} r
+        arma::vec z;
+        LinearAlgebra::sorPreconditioner(M, P, B, r, z);
+
+        arma::mat Q, H;
+        int kArnold = 0;
+
+        // Arnoldi process with preconditioned operator
+        LinearAlgebra::arnoldi(z, m, Q, H, kArnold,
+            [&](const arma::vec& x_, arma::vec& y_) {
+                LinearAlgebra::blockSparseProduct(M, P, Tt, B, x_, y_);
+            },
+            [&](const arma::vec& v_, arma::vec& z_) {
+                LinearAlgebra::sorPreconditioner(M, P, B, v_, z_);
+            }
+        );
+
+        // Solve least squares problem ||beta e1 - H y||
+        arma::vec baux = arma::zeros(kArnold + 1);
+        baux(0) = arma::norm(z);
+
+        arma::vec y;
+        arma::solve(y, H.submat(0, 0, kArnold, kArnold - 1), baux, arma::solve_opts::fast);
+
+        x += Q.cols(0, kArnold - 1) * y;
+
+        // Recompute true residual
+        arma::vec Ax;
+        LinearAlgebra::blockSparseProduct(M, P, Tt, B, x, Ax);
+        r = b - Ax;
+        trueResidual = arma::norm(r);
+        ++iter;
+    }
+    std::cout << iter << std::endl;
+    finalResidual = trueResidual;
+}

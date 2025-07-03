@@ -128,6 +128,18 @@ public:
      */
     void setPolynomialDegree(int p);
 
+    #ifdef UNIT_TESTING
+        /**
+         * @brief Get a const reference to the sparse matrix Tt (for unit testing only).
+         */
+        const arma::sp_mat& getTtSparse() const { return Tt_sparse_; }
+
+        /**
+         * @brief Get a const reference to the sparse matrix B (for unit testing only).
+         */
+        const arma::sp_mat& getBSparse() const { return B_sparse_; }
+    #endif
+
 private:
     // === Problem Setup ===
     double L_; ///< Domain length

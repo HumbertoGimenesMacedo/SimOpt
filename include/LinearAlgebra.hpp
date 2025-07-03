@@ -30,27 +30,6 @@ public:
                        arma::vec& u);
 
     /**
-     * @brief GMRES solver with restarts.
-     *
-     * Approximately solve A x = b via GMRES of dimension \p m, restarting up to
-     * \p maxRestart times.  Uses an internal copy of the system matrix.
-     *
-     * @param b             Right‐hand side vector.
-     * @param tol           Convergence tolerance on the residual norm.
-     * @param m             Dimension of the Krylov subspace before restart.
-     * @param maxRestart    Maximum number of restarts allowed.
-     * @param x             On entry: initial guess (length n). On exit: approximate solution.
-     * @param finalResidual On exit: \f$\|b - A x\|\f$.
-     * @throws std::runtime_error if the method fails to converge within the allowed restarts.
-     */
-    static void gmres(const arma::vec& b,
-                          double tol,
-                          int m,
-                          int maxRestart,
-                          arma::vec& x,
-                          double& finalResidual);
-
-    /**
      * @brief Solve a block‐tridiagonal system (block‐Thomas).
      *
      * Given blocks \p T (sub‐ and super‐diagonal) and \p B (main‐diagonal),
@@ -67,6 +46,98 @@ public:
                                   const arma::mat& B,
                                   const arma::vec& d,
                                   arma::vec& u);
+    
+    /**
+     * @brief Performs a block sparse matrix-vector product y = Ax where A has a block-tridiagonal structure  
+     *        with Tt as the main block matrix and B the off-diagonal matrix.
+     * The output vector y is updated in-place as:
+     *   y_i = Tt * x_i
+     *       + B * x_{i-1} (if i > 0)
+     *       + B * x_{i+1} (if i < M-1)
+     *
+     * @param M Number of blocks.
+     * @param P Block size (number of rows/cols per block).
+     * @param Tt Main block matrix (size PxP).
+     * @param B Off-diagonal block matrix (size PxP).
+     * @param x Input vector (size M*P).
+     * @param y Output vector (size M*P).
+     * @param zeroY If true, initializes y to zeros before accumulation.
+     */
+    static void blockSparseProduct(int M, int P,
+                                         const arma::sp_mat& Tt,
+                                         const arma::sp_mat& B,
+                                         const arma::vec& x,
+                                         arma::vec& y,
+                                         bool zeroY = true);
+
+    /**
+     * @brief Applies a block SOR (Successive Over-Relaxation) preconditioner.
+     *
+     * Solves for \( \mathbf{z} = \mathbf{M}^{-1} \mathbf{v} \), where \( \mathbf{M} \)
+     * approximates the block-tridiagonal system matrix in the Laplace problem.
+     * Each block is a 1D Laplacian solved efficiently using the Thomas algorithm.
+     *
+     * @param M Number of blocks (grid in x-direction)
+     * @param P Block size (grid in y-direction, including boundaries)
+     * @param B Sparse off-diagonal block coupling matrix
+     * @param v Input vector (right-hand side), of size M * P
+     * @param z Output vector (solution approximation), same size as v
+     */
+    static void sorPreconditioner(int M, int P,
+                                const arma::sp_mat& B,
+                                const arma::vec& v,
+                                arma::vec& z);
+
+
+     /**
+     * @brief Performs Arnoldi iteration with left preconditioning to generate an orthonormal basis of the Krylov subspace.
+     *
+     * Given a vector \f$ z \f$, the method constructs an orthonormal basis \f$ Q \f$ and an upper Hessenberg matrix \f$ H \f$
+     * such that:
+     * \f[
+     *     M^{-1} A Q_m = Q_{m+1} H_m
+     * \f]
+     * where:
+     * - \f$ A \f$ is a linear operator applied via the `applyA` callback.
+     * - \f$ M^{-1} \f$ is the left preconditioner, applied via the `applyPrecond` callback.
+     *
+     * @param z Initial vector to start the Krylov basis generation (must be non-zero).
+     * @param m Maximum number of Arnoldi iterations (dimension of Krylov subspace).
+     * @param[out] Q Matrix whose columns form an orthonormal basis of the generated Krylov subspace.
+     * @param[out] H Upper Hessenberg matrix resulting from the Arnoldi process.
+     * @param[out] k_arnold Number of actual iterations performed (can be less than m if breakdown occurs).
+     * @param applyA Function that applies A to a given vector (e.g., a lambda or function pointer).
+     * @param applyPrecond Function that applies M⁻¹ (preconditioner) to a given vector.
+     */
+    static void arnoldi(const arma::vec& z, int m,
+                       arma::mat& Q, arma::mat& H, int& k_arnold,
+                       const std::function<void(const arma::vec&, arma::vec&)>& applyA,
+                       const std::function<void(const arma::vec&, arma::vec&)>& applyPrecond);
+
+    
+    /**
+     * @brief Implements the GMRES method with restarts and left preconditioning.
+     *
+     * Solves the linear system \f$ A x = b \f$ approximately using the GMRES method
+     * preconditioned on the left with an SOR-based block preconditioner.
+     *
+     * @param b              Right-hand side vector.
+     * @param tol            Convergence tolerance on the true residual norm.
+     * @param m              Dimension of Krylov subspace (Arnoldi iterations).
+     * @param maxRestart     Maximum number of GMRES restarts.
+     * @param x              Output solution vector (will be modified).
+     * @param finalResidual  Output value of final true residual norm.
+     * @param M              Number of blocks (grid points along one direction).
+     * @param P              Block size (typically M + 2).
+     * @param Tt             Sparse matrix on block diagonal.
+     * @param B              Sparse matrix on block sub-diagonal.
+     */
+    static void gmres(const arma::vec& b, double tol, int m, int maxRestart,
+                    arma::vec& x, double& finalResidual,
+                    int M, int P,
+                    const arma::sp_mat& Tt,
+                    const arma::sp_mat& B);
+
 };
 
 #endif // LINEARALGEBRA_HPP
