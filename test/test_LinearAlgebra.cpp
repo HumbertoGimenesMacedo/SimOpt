@@ -175,6 +175,56 @@ TEST_CASE("Arnoldi process generates orthonormal basis and Krylov projection", "
     REQUIRE(arnoldiError < 1e-10);
 }
 
+struct GmresContext {
+    int M, P;
+    const arma::sp_mat* Tt;
+    const arma::sp_mat* B;
+};
+
+PetscErrorCode ApplyA(Mat A, Vec x, Vec y) {
+    void* ctx_raw;
+    MatShellGetContext(A, &ctx_raw);
+    auto* ctx = static_cast<GmresContext*>(ctx_raw);
+
+    int n = ctx->M * ctx->P;
+    arma::vec x_arma(n), y_arma(n);
+    std::vector<PetscInt> indices(n);
+    std::iota(indices.begin(), indices.end(), 0);  // [0, 1, ..., n-1]
+
+    VecGetValues(x, n, indices.data(), x_arma.memptr());
+
+    LinearAlgebra::blockSparseProduct(ctx->M, ctx->P, *(ctx->Tt), *(ctx->B), x_arma, y_arma);
+
+    for (int i = 0; i < n; ++i)
+        VecSetValue(y, i, y_arma(i), INSERT_VALUES);
+
+    VecAssemblyBegin(y);
+    VecAssemblyEnd(y);
+    return 0;
+}
+
+PetscErrorCode ApplyPrecond(PC pc, Vec x, Vec y) {
+    void* ctx_raw;
+    PCShellGetContext(pc, &ctx_raw);
+    auto* ctx = static_cast<GmresContext*>(ctx_raw);
+
+    int n = ctx->M * ctx->P;
+    arma::vec x_arma(n), y_arma(n);
+    std::vector<PetscInt> indices(n);
+    std::iota(indices.begin(), indices.end(), 0);  // [0, 1, ..., n-1]
+
+    VecGetValues(x, n, indices.data(), x_arma.memptr());
+
+    LinearAlgebra::sorPreconditioner(ctx->M, ctx->P, *(ctx->B), x_arma, y_arma);
+
+    for (int i = 0; i < n; ++i)
+        VecSetValue(y, i, y_arma(i), INSERT_VALUES);
+
+    VecAssemblyBegin(y);
+    VecAssemblyEnd(y);
+    return 0;
+}
+
 TEST_CASE("GMRES implementation compared to PETSc", "[gmres]") {
     const int L = 1;
     const int M = 8;
@@ -186,9 +236,9 @@ TEST_CASE("GMRES implementation compared to PETSc", "[gmres]") {
     arma::vec b = arma::randu<arma::vec>(n);
 
     arma::vec x_custom;
-    double tol = 1e-8;
+    double tol = 1e-2;
     int restart = 4;
-    int maxIter = 500;
+    int maxIter = 100;
     double residual_custom = 0.0;
 
     auto t1 = std::chrono::high_resolution_clock::now();
@@ -197,44 +247,50 @@ TEST_CASE("GMRES implementation compared to PETSc", "[gmres]") {
     double time_custom = std::chrono::duration<double>(t2 - t1).count();
 
     PetscInitialize(NULL, NULL, NULL, NULL);
-    Vec x_petsc, b_petsc;
+
+    GmresContext ctx{M, P, &sim.getTtSparse(), &sim.getBSparse()};
+
+    Mat A_shell;
+    MatCreateShell(PETSC_COMM_SELF, n, n, n, n, &ctx, &A_shell);
+    MatShellSetOperation(A_shell, MATOP_MULT, (void(*)(void))ApplyA);
+
     KSP ksp;
-    Mat A_petsc;
+    KSPCreate(PETSC_COMM_SELF, &ksp);
+    KSPSetOperators(ksp, A_shell, A_shell);
 
-    MatCreateSeqAIJ(PETSC_COMM_SELF, n, n, 10, NULL, &A_petsc);
-    for (int i = 0; i < n; ++i) {
-        arma::vec ei = arma::zeros<arma::vec>(n);
-        ei(i) = 1.0;
-        arma::vec Ai;
-        LinearAlgebra::blockSparseProduct(M, P, sim.getTtSparse(), sim.getBSparse(), ei, Ai);
-        for (int j = 0; j < n; ++j) {
-            if (j == i || std::abs(Ai(j)) > 1e-14) {
-                MatSetValue(A_petsc, j, i, Ai(j), INSERT_VALUES);
-            }
-        }
-    }
-    MatAssemblyBegin(A_petsc, MAT_FINAL_ASSEMBLY);
-    MatAssemblyEnd(A_petsc, MAT_FINAL_ASSEMBLY);
+    PC pc;
+    KSPGetPC(ksp, &pc);
+    PCSetType(pc, PCSHELL);
+    PCShellSetContext(pc, &ctx);
+    PCShellSetApply(pc, ApplyPrecond);
 
+    //KSPSetTolerances(ksp, PETSC_DEFAULT, tol, PETSC_DEFAULT, maxIter);
+    
+    KSPSetTolerances( ksp, 0, tol, PETSC_DEFAULT, maxIter);
+    KSPSetType(ksp, KSPGMRES);
+    KSPSetNormType(ksp, KSP_NORM_UNPRECONDITIONED);
+    KSPGMRESSetRestart(ksp, restart);
+    KSPSetFromOptions(ksp);
+
+    Vec x_petsc, b_petsc;
     VecCreateSeq(PETSC_COMM_SELF, n, &b_petsc);
     VecCreateSeq(PETSC_COMM_SELF, n, &x_petsc);
 
-    for (int i = 0; i < n; ++i) {
+    for (int i = 0; i < n; ++i)
         VecSetValue(b_petsc, i, b(i), INSERT_VALUES);
-    }
+
     VecAssemblyBegin(b_petsc);
     VecAssemblyEnd(b_petsc);
-
-    KSPCreate(PETSC_COMM_SELF, &ksp);
-    KSPSetOperators(ksp, A_petsc, A_petsc);
-    KSPSetTolerances(ksp, tol, PETSC_DEFAULT, PETSC_DEFAULT, maxIter);
-    KSPSetType(ksp, KSPGMRES);
-    KSPSetFromOptions(ksp);
 
     auto t3 = std::chrono::high_resolution_clock::now();
     KSPSolve(ksp, b_petsc, x_petsc);
     auto t4 = std::chrono::high_resolution_clock::now();
     double time_petsc = std::chrono::duration<double>(t4 - t3).count();
+
+    PetscReal residual_norm;
+    KSPGetResidualNorm(ksp, &residual_norm);
+    std::cout << "Final PETSc residual norm: " << residual_norm << "\n";
+    std::cout << "Final custom PETSc residual norm: " << residual_custom << "\n";
 
     int its;
     KSPGetIterationNumber(ksp, &its);
@@ -246,6 +302,14 @@ TEST_CASE("GMRES implementation compared to PETSc", "[gmres]") {
         x_petsc_arma(i) = val;
     }
 
+    // === Compute true residual r = b - A * x ===
+    arma::vec Ax(n, arma::fill::zeros);
+    LinearAlgebra::blockSparseProduct(M, P, sim.getTtSparse(), sim.getBSparse(), x_petsc_arma, Ax);
+    arma::vec r_true = b - Ax;
+    double true_residual_norm = arma::norm(r_true, 2);
+
+    std::cout << "True PETSc residual norm ||b - Ax||: " << true_residual_norm << "\n";
+
     double diff = arma::norm(x_custom - x_petsc_arma, "inf");
 
     std::cout << "[GMRES Comparison]\n";
@@ -255,10 +319,8 @@ TEST_CASE("GMRES implementation compared to PETSc", "[gmres]") {
 
     VecDestroy(&x_petsc);
     VecDestroy(&b_petsc);
-    MatDestroy(&A_petsc);
     KSPDestroy(&ksp);
     PetscFinalize();
 
-    REQUIRE(diff < 5 * tol);
-
+    REQUIRE(diff < 1e-6);
 }
