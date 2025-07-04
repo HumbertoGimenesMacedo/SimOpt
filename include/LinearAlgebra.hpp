@@ -2,6 +2,7 @@
 #define LINEARALGEBRA_HPP
 
 #include <armadillo>
+#include <petscksp.h>
 
 /**
  * @file LinearAlgebra.hpp
@@ -9,6 +10,42 @@
  */
 class LinearAlgebra {
 public:
+
+    /// \brief Context for PETSc GMRES using shell matrix and custom preconditioner.
+    struct GmresContext {
+        int M;                       ///< Number of blocks in block-tridiagonal system
+        int P;                       ///< Size of each block
+        const arma::sp_mat* Tt;      ///< Pointer to Tᵗ matrix
+        const arma::sp_mat* B;       ///< Pointer to B matrix
+
+        arma::vec x_arma;            ///< Reusable buffer for input vector
+        arma::vec y_arma;            ///< Reusable buffer for output vector
+        std::vector<PetscInt> indices;  ///< Reusable index vector
+
+        /// \brief Initialize internal buffers based on M and P
+        void initializeBuffers() {
+            int n = M * P;
+            x_arma.set_size(n);
+            y_arma.set_size(n);
+            indices.resize(n);
+            std::iota(indices.begin(), indices.end(), 0);
+        }
+    };
+
+    /// \brief PETSc shell matrix multiplication using custom blockSparseProduct.
+    /// \param A PETSc shell matrix.
+    /// \param x Input vector.
+    /// \param y Output vector A * x.
+    /// \return 0 on success.
+    static PetscErrorCode ApplyA(Mat A, Vec x, Vec y);
+
+    /// \brief PETSc shell preconditioner using custom SOR.
+    /// \param pc PETSc preconditioner context.
+    /// \param x Input vector.
+    /// \param y Output vector M^{-1} * x.
+    /// \return 0 on success.
+    static PetscErrorCode ApplyPrecond(PC pc, Vec x, Vec y);
+
     /**
      * @brief Solve a constant‐coefficient tridiagonal system via the Thomas algorithm.
      *

@@ -2,7 +2,9 @@
 #define LAPLACESIMULATOR_HPP
 
 #include "Simulator.hpp"
+#include "LinearAlgebra.hpp"
 #include <armadillo>
+#include <petscksp.h>
 
 /**
  * @class LaplaceSimulator
@@ -10,6 +12,9 @@
  */
 class LaplaceSimulator : public Simulator {
 public:
+
+    LinearAlgebra::GmresContext gmresCtx;
+
     /**
      * @brief Construct a Laplace simulator.
      * @param L Domain length.
@@ -192,6 +197,12 @@ private:
 
     /// Absolute cap on ADI iterations before giving up.
     static constexpr int    MAX_SOLVER_ITERATIONS = 1000000;
+
+    Mat A_shell;
+    KSP ksp;
+    PC pc;
+    int gmresRestart = 4;
+    int gmresMaxIter = 500;
 };
 
 #endif // LAPLACESIMULATOR_HPP

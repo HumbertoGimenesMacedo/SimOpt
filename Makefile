@@ -1,5 +1,5 @@
 # === Build configuration ===
-BUILD_MODE ?= debug
+BUILD_MODE ?= release
 HISTORY    ?= 0
 
 ifeq ($(BUILD_MODE),debug)

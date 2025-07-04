@@ -3,7 +3,100 @@
 #include <cassert>
 #include <stdexcept>
 #include <cmath>
+PetscErrorCode LinearAlgebra::ApplyA(Mat A, Vec x, Vec y) {
+    void* ctx_raw;
+    MatShellGetContext(A, &ctx_raw);
+    auto* ctx = static_cast<LinearAlgebra::GmresContext*>(ctx_raw);
 
+    int n = ctx->M * ctx->P;
+
+    // Copy input vector x into preallocated Armadillo vector
+    VecGetValues(x, n, ctx->indices.data(), ctx->x_arma.memptr());
+
+    // Perform block-sparse matrix-vector product: y_arma = A * x_arma
+    LinearAlgebra::blockSparseProduct(ctx->M, ctx->P, *(ctx->Tt), *(ctx->B),
+                                      ctx->x_arma, ctx->y_arma);
+
+    // Copy result back into PETSc vector y
+    for (int i = 0; i < n; ++i) {
+        VecSetValue(y, i, ctx->y_arma(i), INSERT_VALUES);
+    }
+
+    VecAssemblyBegin(y);
+    VecAssemblyEnd(y);
+    return 0;
+}
+
+/*
+PetscErrorCode LinearAlgebra::ApplyA(Mat A, Vec x, Vec y) {
+    void* ctx_raw;
+    MatShellGetContext(A, &ctx_raw);
+    auto* ctx = static_cast<GmresContext*>(ctx_raw);
+
+    int n = ctx->M * ctx->P;
+    arma::vec x_arma(n), y_arma(n);
+    std::vector<PetscInt> indices(n);
+    std::iota(indices.begin(), indices.end(), 0);
+
+    VecGetValues(x, n, indices.data(), x_arma.memptr());
+
+    blockSparseProduct(ctx->M, ctx->P, *(ctx->Tt), *(ctx->B), x_arma, y_arma);
+
+    for (int i = 0; i < n; ++i)
+        VecSetValue(y, i, y_arma(i), INSERT_VALUES);
+
+    VecAssemblyBegin(y);
+    VecAssemblyEnd(y);
+    return 0;
+}*/
+
+/*
+PetscErrorCode LinearAlgebra::ApplyPrecond(PC pc, Vec x, Vec y) {
+    void* ctx_raw;
+    PCShellGetContext(pc, &ctx_raw);
+    auto* ctx = static_cast<GmresContext*>(ctx_raw);
+
+    int n = ctx->M * ctx->P;
+    arma::vec x_arma(n), y_arma(n);
+    std::vector<PetscInt> indices(n);
+    std::iota(indices.begin(), indices.end(), 0);
+
+    VecGetValues(x, n, indices.data(), x_arma.memptr());
+
+    sorPreconditioner(ctx->M, ctx->P, *(ctx->B), x_arma, y_arma);
+
+    for (int i = 0; i < n; ++i)
+        VecSetValue(y, i, y_arma(i), INSERT_VALUES);
+
+    VecAssemblyBegin(y);
+    VecAssemblyEnd(y);
+    return 0;
+}
+*/
+
+PetscErrorCode LinearAlgebra::ApplyPrecond(PC pc, Vec x, Vec y) {
+    void* ctx_raw;
+    PCShellGetContext(pc, &ctx_raw);
+    auto* ctx = static_cast<LinearAlgebra::GmresContext*>(ctx_raw);
+
+    int n = ctx->M * ctx->P;
+
+    // Copy input vector x into preallocated buffer
+    VecGetValues(x, n, ctx->indices.data(), ctx->x_arma.memptr());
+
+    // Apply SOR preconditioner: y_arma = M^{-1} * x_arma
+    LinearAlgebra::sorPreconditioner(ctx->M, ctx->P, *(ctx->B),
+                                     ctx->x_arma, ctx->y_arma);
+
+    // Copy result back into PETSc vector y
+    for (int i = 0; i < n; ++i) {
+        VecSetValue(y, i, ctx->y_arma(i), INSERT_VALUES);
+    }
+
+    VecAssemblyBegin(y);
+    VecAssemblyEnd(y);
+    return 0;
+}
 
 void LinearAlgebra::scalarThomas(double aBar,
                            double bBar,

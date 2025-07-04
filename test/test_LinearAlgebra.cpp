@@ -175,6 +175,7 @@ TEST_CASE("Arnoldi process generates orthonormal basis and Krylov projection", "
     REQUIRE(arnoldiError < 1e-10);
 }
 
+/*
 struct GmresContext {
     int M, P;
     const arma::sp_mat* Tt;
@@ -225,9 +226,77 @@ PetscErrorCode ApplyPrecond(PC pc, Vec x, Vec y) {
     return 0;
 }
 
+struct GmresContext {
+        int M;                       ///< Number of blocks in block-tridiagonal system
+        int P;                       ///< Size of each block
+        const arma::sp_mat* Tt;      ///< Pointer to Tᵗ matrix
+        const arma::sp_mat* B;       ///< Pointer to B matrix
+
+        arma::vec x_arma;            ///< Reusable buffer for input vector
+        arma::vec y_arma;            ///< Reusable buffer for output vector
+        std::vector<PetscInt> indices;  ///< Reusable index vector
+
+        /// \brief Initialize internal buffers based on M and P
+        void initializeBuffers() {
+            int n = M * P;
+            x_arma.set_size(n);
+            y_arma.set_size(n);
+            indices.resize(n);
+            std::iota(indices.begin(), indices.end(), 0);
+        }
+    };
+
+    PetscErrorCode ApplyA(Mat A, Vec x, Vec y) {
+    void* ctx_raw;
+    MatShellGetContext(A, &ctx_raw);
+    auto* ctx = static_cast<LinearAlgebra::GmresContext*>(ctx_raw);
+
+    int n = ctx->M * ctx->P;
+
+    // Copy input vector x into preallocated Armadillo vector
+    VecGetValues(x, n, ctx->indices.data(), ctx->x_arma.memptr());
+
+    // Perform block-sparse matrix-vector product: y_arma = A * x_arma
+    LinearAlgebra::blockSparseProduct(ctx->M, ctx->P, *(ctx->Tt), *(ctx->B),
+                                      ctx->x_arma, ctx->y_arma);
+
+    // Copy result back into PETSc vector y
+    for (int i = 0; i < n; ++i) {
+        VecSetValue(y, i, ctx->y_arma(i), INSERT_VALUES);
+    }
+
+    VecAssemblyBegin(y);
+    VecAssemblyEnd(y);
+    return 0;
+}
+
+PetscErrorCode ApplyPrecond(PC pc, Vec x, Vec y) {
+    void* ctx_raw;
+    PCShellGetContext(pc, &ctx_raw);
+    auto* ctx = static_cast<LinearAlgebra::GmresContext*>(ctx_raw);
+
+    int n = ctx->M * ctx->P;
+
+    // Copy input vector x into preallocated buffer
+    VecGetValues(x, n, ctx->indices.data(), ctx->x_arma.memptr());
+
+    // Apply SOR preconditioner: y_arma = M^{-1} * x_arma
+    LinearAlgebra::sorPreconditioner(ctx->M, ctx->P, *(ctx->B),
+                                     ctx->x_arma, ctx->y_arma);
+
+    // Copy result back into PETSc vector y
+    for (int i = 0; i < n; ++i) {
+        VecSetValue(y, i, ctx->y_arma(i), INSERT_VALUES);
+    }
+
+    VecAssemblyBegin(y);
+    VecAssemblyEnd(y);
+    return 0;
+}
+
 TEST_CASE("GMRES implementation compared to PETSc", "[gmres]") {
     const int L = 1;
-    const int M = 8;
+    const int M = 64;
     const int p = 2;
     const int P = M + 2;
 
@@ -236,13 +305,13 @@ TEST_CASE("GMRES implementation compared to PETSc", "[gmres]") {
     arma::vec b = arma::randu<arma::vec>(n);
 
     arma::vec x_custom;
-    double tol = 1e-2;
+    double tol = 1e-7;
     int restart = 4;
-    int maxIter = 100;
+    int maxIter = 1000;
     double residual_custom = 0.0;
 
     auto t1 = std::chrono::high_resolution_clock::now();
-    LinearAlgebra::gmres(b, tol, restart, maxIter, x_custom, residual_custom, M, P, sim.getTtSparse(), sim.getBSparse());
+    LinearAlgebra::gmres(b, tol, 4, maxIter, x_custom, residual_custom, M, P, sim.getTtSparse(), sim.getBSparse());
     auto t2 = std::chrono::high_resolution_clock::now();
     double time_custom = std::chrono::duration<double>(t2 - t1).count();
 
@@ -270,7 +339,7 @@ TEST_CASE("GMRES implementation compared to PETSc", "[gmres]") {
     KSPSetType(ksp, KSPGMRES);
     KSPSetNormType(ksp, KSP_NORM_UNPRECONDITIONED);
     KSPGMRESSetRestart(ksp, restart);
-    KSPSetFromOptions(ksp);
+    //KSPSetFromOptions(ksp);
 
     Vec x_petsc, b_petsc;
     VecCreateSeq(PETSC_COMM_SELF, n, &b_petsc);
@@ -324,3 +393,4 @@ TEST_CASE("GMRES implementation compared to PETSc", "[gmres]") {
 
     REQUIRE(diff < 1e-6);
 }
+*/

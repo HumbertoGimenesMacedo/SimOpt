@@ -1,5 +1,4 @@
 #include "LaplaceSimulator.hpp"
-#include "LinearAlgebra.hpp"
 #include <cassert>
 
 LaplaceSimulator::LaplaceSimulator(double L, int M, int p) {
@@ -79,6 +78,37 @@ void LaplaceSimulator::initialize() {
             dRdz_(idx, deg) = -std::pow(k * h_, deg);
         }
     }
+
+     // === Initialize PETSc only if not already done ===
+    PetscBool petscInitialized;
+    PetscInitialized(&petscInitialized);
+    if (!petscInitialized) {
+        PetscInitialize(NULL, NULL, NULL, NULL);
+    }
+
+    int n = M_ * P_;
+    gmresCtx = LinearAlgebra::GmresContext{M_, P_, &Tt_sparse_, &B_sparse_};
+    gmresCtx.initializeBuffers();
+
+    // === Create PETSc shell matrix using our ApplyA ===
+    MatCreateShell(PETSC_COMM_SELF, n, n, n, n, &gmresCtx, &A_shell);
+    MatShellSetOperation(A_shell, MATOP_MULT, (void (*)(void))LinearAlgebra::ApplyA);
+
+    // === Create PETSc KSP solver ===
+    KSPCreate(PETSC_COMM_SELF, &ksp);
+    KSPSetOperators(ksp, A_shell, A_shell);
+
+    // === Set PCSHELL preconditioner using our ApplyPrecond ===
+    KSPGetPC(ksp, &pc);
+    PCSetType(pc, PCSHELL);
+    PCShellSetContext(pc, &gmresCtx);
+    PCShellSetApply(pc, LinearAlgebra::ApplyPrecond);
+
+    // === Configure GMRES (restart and iteration limit); tolerance set later ===
+    KSPSetType(ksp, KSPGMRES);
+    KSPSetNormType(ksp, KSP_NORM_UNPRECONDITIONED);
+    KSPGMRESSetRestart(ksp, gmresRestart);
+
 }
 
 void LaplaceSimulator::generateCloud() {
@@ -384,10 +414,75 @@ double LaplaceSimulator::evaluateObjective(const arma::mat& u,
     // TODO: actual implementation
     return 0.0;
 }
+
 void LaplaceSimulator::solveAdjoint(const arma::mat& u, double tauPsi,
                                     arma::vec& dFdz, double& adjRes) {
-    // TODO: actual implementation
+    const int nInterior = M_ * P_;
+    const int startInterior = P_;
+    const int endInterior = (M_ + 1) * P_;
+    const int startBottom = endInterior;//(M_ + 1) * P_;
+    const int endBottom = P_ * P_;
+
+    // === Step 1: Compute dF/dy ===
+    arma::vec dFdy = 2.0 * arma::vectorise((u % this->selected_) - this->Z_, 0);
+
+    // === Step 2: Extract interior RHS ===
+    arma::vec rhsInterior = dFdy.subvec(startInterior, endInterior - 1);
+
+    // === Step 3: Set up PETSc RHS vector ===
+    Vec b;
+    VecCreateSeq(PETSC_COMM_SELF, nInterior, &b);
+    for (int i = 0; i < nInterior; ++i) {
+        VecSetValue(b, i, rhsInterior(i), INSERT_VALUES);
+    }
+    VecAssemblyBegin(b);
+    VecAssemblyEnd(b);
+
+    // === Step 4: Create PETSc solution vector ===
+    Vec x;
+    VecCreateSeq(PETSC_COMM_SELF, nInterior, &x);
+    VecSet(x, 0.0);
+
+    // === Step 5: Set runtime tolerances ===
+    KSPSetTolerances(ksp, 0.0, tauPsi, PETSC_DEFAULT, gmresMaxIter);
+
+    // === Step 6: Solve system ===
+    KSPSolve(ksp, b, x);
+
+    // === Step 7: Get true residual norm ===
+    PetscReal residualNorm;
+    KSPGetResidualNorm(ksp, &residualNorm);
+    adjRes = static_cast<double>(residualNorm);
+
+    // === Step 8: Build full adjoint vector ===
+    arma::vec psi(P_ * P_, arma::fill::zeros);
+
+    // Fill interior part directly from PETSc vector
+    for (int i = 0; i < nInterior; ++i) {
+        PetscScalar val;
+        VecGetValues(x, 1, &i, &val);
+        psi(startInterior + i) = val;
+    }
+
+    // Fill top boundary
+    psi.subvec(0, P_ - 1) =
+        dFdy.subvec(0, P_ - 1) - B_sparse_ * psi.subvec(P_, 2 * P_ - 1);
+
+    // Fill bottom boundary
+    psi.subvec(startBottom, endBottom - 1) =
+    dFdy.subvec(startBottom, endBottom - 1) - B_sparse_ * psi.subvec(nInterior, endInterior - 1);
+    //psi.subvec(startBottom, endBottom - 1) =
+     //   dFdy.subvec(startBottom, endBottom - 1) - B_sparse_ * psi.subvec(M_ * P_, (M_ + 1) * P_ - 1);
+
+    // === Step 9: Final projection ===
+    dFdz = arma::conv_to<arma::vec>::from(-psi.t() * dRdz_);
+
+    // === Step 10: Cleanup ===
+    VecDestroy(&b);
+    VecDestroy(&x);
 }
+
+
 void LaplaceSimulator::evaluateGradient(const arma::vec& z, double tauPsi,
                                         arma::vec& dFdz, double& adjRes) {
     // TODO: actual implementation

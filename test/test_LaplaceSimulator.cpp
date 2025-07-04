@@ -2,6 +2,7 @@
 #include "catch.hpp"
 #include "LaplaceSimulator.hpp"
 #include "SolverStatus.hpp"
+#include "LinearAlgebra.hpp"
 #include <armadillo>
 
 TEST_CASE("LaplaceSimulator::solvePrimal matches analytical solution for quadratic boundary", "[solvePrimal]") {
@@ -56,6 +57,7 @@ TEST_CASE("LaplaceSimulator::solvePrimal matches analytical solution for quadrat
 
     REQUIRE(relErr < relTol);
 }
+
 
 
 TEST_CASE("SolverStatus: integration with LaplaceSimulator and persistence", "[SolverStatus][integration]") {
@@ -145,4 +147,44 @@ TEST_CASE("SolverStatus: integration with LaplaceSimulator and persistence", "[S
     REQUIRE(output.find(SolverStatus::stopReasonToString(loadedJson.getStopReason())) != std::string::npos);
     REQUIRE(output.find("Iterations") != std::string::npos);
     REQUIRE(output.find("Final Residual Norm") != std::string::npos);
+}
+
+TEST_CASE("LaplaceSimulator adjoint solve test", "[adjoint]") {
+     const double L = 1.0;
+    const int M = 128;
+    const int p = 5;
+    const double tauR = 1e-6;
+    const double tauPsi = 1e-6;
+
+    // Step 1: Instantiate simulator and configure input
+    LaplaceSimulator sim(L, M, p);
+    arma::vec z = arma::linspace<arma::vec>(-1.0, 1.0, p + 1);
+
+    arma::mat u;
+    SolverStatus status;
+
+    auto t1 = std::chrono::high_resolution_clock::now();
+    sim.solvePrimal(z, tauR, u, status);
+    auto t2 = std::chrono::high_resolution_clock::now();
+    double primalTime = std::chrono::duration<double>(t2 - t1).count();
+
+    std::cout << status;
+  //  std::cout << "Primal solver time: " << primalTime << " seconds\n";
+
+    // Step 2: Solve adjoint
+    arma::vec dFdz;
+    double adjRes;
+
+    auto t3 = std::chrono::high_resolution_clock::now();
+    sim.solveAdjoint(u, tauPsi, dFdz, adjRes);
+    auto t4 = std::chrono::high_resolution_clock::now();
+    double adjointTime = std::chrono::duration<double>(t4 - t3).count();
+
+    std::cout << "\n=== Adjoint Results ===\n";
+    std::cout << "dF/dz = " << dFdz.t();
+    std::cout << "Adjoint residual = " << adjRes << "\n";
+    std::cout << "Adjoint solver time: " << adjointTime << " seconds\n";
+
+    // Step 3: Verify convergence
+    REQUIRE(adjRes < tauPsi);
 }
