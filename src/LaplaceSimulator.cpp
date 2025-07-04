@@ -78,37 +78,155 @@ void LaplaceSimulator::initialize() {
             dRdz_(idx, deg) = -std::pow(k * h_, deg);
         }
     }
+}
 
-     // === Initialize PETSc only if not already done ===
-    PetscBool petscInitialized;
-    PetscInitialized(&petscInitialized);
-    if (!petscInitialized) {
-        PetscInitialize(NULL, NULL, NULL, NULL);
+namespace {
+// Compute r of length M*n so that r = d - A*u_int
+arma::vec computeResidual(
+    const arma::mat& T,
+    const arma::mat& B,
+    const arma::vec& d,   // length = M*n
+    const arma::vec& u,   // length = (M+2)*n
+    int M, 
+    int n
+) {
+    arma::vec r(M*n);
+    for(int blk = 0; blk < M; ++blk) {
+        int g = blk + 1;  // offset in u
+        // u_g   = u[subvec(g*n, g*n + n-1)]
+        // u_{g-1} & u_{g+1} are the neighbors
+        arma::vec ug   = u.subvec(g*n,     g*n + n - 1);
+        arma::vec ul   = u.subvec((g-1)*n, (g-1)*n + n - 1);
+        arma::vec ur   = u.subvec((g+1)*n, (g+1)*n + n - 1);
+
+        // A·u on this block = T*ug + B*ul + B*ur
+        arma::vec Au  = T * ug;
+        Au           += B * ul;
+        Au           += B * ur;
+
+        // residual r_blk = d_blk - Au
+        r.subvec(blk*n, blk*n + n - 1) 
+           = d.subvec(blk*n, blk*n + n - 1) - Au;
+    }
+    return r;
+}
+} 
+
+void LaplaceSimulator::blockThomasSolver(
+    const arma::mat& T,
+    const arma::mat& B,
+    const arma::vec& d,    // length = M*n
+    arma::vec& u           // will become length = (M+2)*n
+) {
+    int n = T.n_rows;
+    int M = d.n_rows / n;
+    const double tol      = 1e-12;
+    const int    maxIter  = 2;   // two refinement passes
+
+    // 1) initial block-Thomas solve
+    blockThomasOnce(T, B, d, u);
+
+    // 2) up to maxIter refinement steps
+    for (int iter = 0; iter < maxIter; ++iter) {
+        // compute residual r = d - A*u_int, block-by-block
+        arma::vec r = computeResidual(T, B, d, u, M, n);
+
+        double resNorm = arma::norm(r);
+        if (resNorm < tol) {
+            // good enough, stop early
+            break;
+        }
+
+        // solve for correction δ
+        arma::vec delta;
+        blockThomasOnce(T, B, r, delta);
+
+        // update interior of u
+        for (int blk = 0; blk < M; ++blk) {
+            int off = (blk + 1)*n;
+            u.subvec(off, off + n - 1) +=
+                delta.subvec(off, off + n - 1);
+        }
+    }
+}
+
+void LaplaceSimulator::blockThomasOnce(
+    const arma::mat& T,
+    const arma::mat& B,
+    const arma::vec& d,   // length = M*n
+    arma::vec& u          // will become length = (M+2)*n
+) {
+    int n       = T.n_rows;       
+    int M       = d.n_rows / n;   
+    int fullSize= (M+2)*n;
+
+    // 1) zero the full solution vector (so boundaries = 0)
+    u.set_size(fullSize);
+    u.zeros();
+
+    // 2) workspace (static so we only allocate once per M)
+    static std::vector<arma::mat> Tn, L;
+    static std::vector<arma::vec> dn, ublk;
+    if ((int)Tn.size() != M) {
+        Tn.   assign(M, arma::mat(n,n));
+        L.    assign(M, arma::mat(n,n));
+        dn.   assign(M, arma::vec(n));
+        ublk. assign(M, arma::vec(n));
     }
 
-    int n = M_ * P_;
-    gmresCtx = LinearAlgebra::GmresContext{M_, P_, &Tt_sparse_, &B_sparse_};
-    gmresCtx.initializeBuffers();
+    // 3) forward elimination
+    Tn[0]   = T;
+    dn[0]   = d.subvec(0, n-1);
+    for (int i = 1; i < M; ++i) {
+        // extract RHS block
+        dn[i] = d.subvec(i*n, (i+1)*n - 1);
 
-    // === Create PETSc shell matrix using our ApplyA ===
-    MatCreateShell(PETSC_COMM_SELF, n, n, n, n, &gmresCtx, &A_shell);
-    MatShellSetOperation(A_shell, MATOP_MULT, (void (*)(void))LinearAlgebra::ApplyA);
+        // solve Tn[i-1] * L[i] = B
+        L[i]  = arma::solve(Tn[i-1], B);
 
-    // === Create PETSc KSP solver ===
-    KSPCreate(PETSC_COMM_SELF, &ksp);
-    KSPSetOperators(ksp, A_shell, A_shell);
+        // form Schur complement
+        Tn[i] = T - L[i] * B;
 
-    // === Set PCSHELL preconditioner using our ApplyPrecond ===
-    KSPGetPC(ksp, &pc);
-    PCSetType(pc, PCSHELL);
-    PCShellSetContext(pc, &gmresCtx);
-    PCShellSetApply(pc, LinearAlgebra::ApplyPrecond);
+        // update RHS
+        dn[i] -= L[i] * dn[i-1];
+    }
 
-    // === Configure GMRES (restart and iteration limit); tolerance set later ===
-    KSPSetType(ksp, KSPGMRES);
-    KSPSetNormType(ksp, KSP_NORM_UNPRECONDITIONED);
-    KSPGMRESSetRestart(ksp, gmresRestart);
+    // 4) backward substitution
+    arma::vec next = arma::zeros<arma::vec>(n);
+    for (int i = M-1; i >= 0; --i) {
+        arma::vec rhs = dn[i] - B * next;
+        ublk[i]       = arma::solve(Tn[i], rhs);
+        next          = ublk[i];
+    }
 
+    // 5) assemble interior into u
+    for (int i = 0; i < M; ++i) {
+        int off = (i+1)*n;
+        u.subvec(off, off+n-1) = ublk[i];
+    }
+}
+
+void LaplaceSimulator::adjoint(const arma::mat& u, arma::vec& dFdz) {
+
+	//arma::vec psiAux(this->M * (this->M + 2), arma::fill::zeros);	
+	arma::vec psi;//(pow(this->M + 2, 2), arma::fill::zeros);
+	
+	arma::mat result = 2.0 * ((u % this->selected_) - this->Z_);
+	arma::vec dFdy = arma::vectorise(result, 0);
+	
+	blockThomasSolver(this->Tt_, this->B_, dFdy.subvec(M_ + 2, (M_ + 1) * (M_ + 2) - 1), psi);
+    // psi.print("psi = ");
+	// Fill top boundary (first block)
+	psi.subvec(0, M_ + 1) = dFdy.subvec(0, M_ + 1) - this->B_ * psi.subvec(M_ + 2, 2 * (M_+ 2) - 1);
+
+	// Fill bottom boundary (last block)
+	psi.subvec((M_ + 1) * (M_ + 2), (M_ + 2) * (M_ + 2) - 1) =
+	    dFdy.subvec((M_+ 1) * (M_ + 2), (M_ + 2) * (M_ + 2) - 1) -
+	    this->B_ * psi.subvec((M_) * (M_ + 2), (M_ + 1) * (M_ + 2) - 1);
+	    
+    //psi.print("psi = ");
+      //   dFdz = -psi.t() * this->dRdz;
+	dFdz = arma::conv_to<arma::vec>::from(-psi.t() * this->dRdz_);
 }
 
 void LaplaceSimulator::generateCloud() {
@@ -409,12 +527,91 @@ void LaplaceSimulator::solvePrimal(const arma::vec& z,
     status.setSolveTime(elapsed);
 }
 
-double LaplaceSimulator::evaluateObjective(const arma::mat& u,
-                                           const arma::vec& z) const {
-    // TODO: actual implementation
-    return 0.0;
+void LaplaceSimulator::evaluateObjective(const arma::mat& u, const arma::vec& z, double& f) const {
+    // Compute elementwise error only at selected points
+    arma::mat diff = (u % selected_) - Z_;
+
+    // Frobenius norm squared = sum of squares
+    f = arma::accu(arma::square(diff));
 }
 
+/*
+void LaplaceSimulator::solveAdjoint(const arma::mat& u, double tauPsi,
+                                    arma::vec& dFdz, double& adjRes) {
+    const int nInterior     = M_ * P_;
+    const int startInterior = P_;
+    const int endInterior   = (M_ + 1) * P_;
+    const int startBottom   = endInterior;
+    const int endBottom     = P_ * P_;
+
+    // === Step 1: Compute interior portion of dF/dy only ===
+    arma::vec dFdyInterior = 2.0 * arma::vectorise(
+        (u.submat(1, 0, M_, P_ - 1) % selected_.submat(1, 0, M_, P_ - 1) - Z_.submat(1, 0, M_, P_ - 1)),
+        0
+    );
+
+    // === Step 2: Solve interior system with GMRES ===
+    arma::vec psiInterior;
+    LinearAlgebra::gmres(dFdyInterior, tauPsi,
+                         8, 1000,
+                         psiInterior, adjRes,
+                         M_, P_, Tt_sparse_, B_sparse_);
+
+    // === Step 3: Assemble full adjoint vector ===
+    arma::vec psi(P_ * P_, arma::fill::zeros);
+    psi.subvec(startInterior, endInterior - 1) = psiInterior;
+
+    // === Step 4: Fill top boundary (block 0) ===
+    psi.subvec(0, P_ - 1) =
+        2.0 * arma::vectorise((u.row(0) % selected_.row(0) - Z_.row(0)), 1) -
+        B_sparse_ * psi.subvec(P_, 2 * P_ - 1);
+
+    // === Step 5: Fill bottom boundary (block M+1) ===
+    psi.subvec(startBottom, endBottom - 1) =
+        2.0 * arma::vectorise((u.row(P_ - 1) % selected_.row(P_ - 1) - Z_.row(P_ - 1)), 1) -
+        B_sparse_ * psi.subvec(nInterior, endInterior - 1);
+
+    // === Step 6: Final projection ===
+    dFdz = arma::conv_to<arma::vec>::from(-psi.t() * dRdz_);
+}*/
+
+void LaplaceSimulator::solveAdjoint(const arma::mat& u, double tauPsi,
+                                    arma::vec& dFdz, double& adjRes) {
+    const int nInterior     = M_ * P_;
+    const int startInterior = P_;
+    const int endInterior   = (M_ + 1) * P_;
+    const int startBottom   = endInterior;
+    const int endBottom     = P_ * P_;
+
+    // === Step 1: Compute dF/dy ===
+    arma::vec dFdy = 2.0 * arma::vectorise((u % selected_) - Z_, 0);
+
+    // === Step 2: Solve A psi_interior = dFdy_interior using custom GMRES ===
+    arma::vec psiInterior;
+    LinearAlgebra::gmres(
+        dFdy.subvec(startInterior, endInterior - 1),
+        tauPsi, 10, 1000,
+        psiInterior, adjRes,
+        M_, P_, Tt_sparse_, B_sparse_);
+      
+
+    // === Step 3: Assemble full adjoint vector psi ===
+    arma::vec psi(P_ * P_, arma::fill::zeros);
+    psi.subvec(startInterior, endInterior - 1) = psiInterior;
+
+    // === Step 4: Fill top boundary (block 0) ===
+    psi.subvec(0, P_ - 1) =
+        dFdy.subvec(0, P_ - 1) - B_sparse_ * psi.subvec(P_, 2 * P_ - 1);
+
+    // === Step 5: Fill bottom boundary (block M+1) ===
+    psi.subvec(startBottom, endBottom - 1) =
+        dFdy.subvec(startBottom, endBottom - 1) - B_sparse_ * psi.subvec(nInterior, endInterior - 1);
+
+    // === Step 6: Final projection ===
+    dFdz = -dRdz_.t()*psi;//arma::conv_to<arma::vec>::from(-psi.t() * dRdz_);
+}
+
+/*
 void LaplaceSimulator::solveAdjoint(const arma::mat& u, double tauPsi,
                                     arma::vec& dFdz, double& adjRes) {
     const int nInterior = M_ * P_;
@@ -430,39 +627,7 @@ void LaplaceSimulator::solveAdjoint(const arma::mat& u, double tauPsi,
     arma::vec rhsInterior = dFdy.subvec(startInterior, endInterior - 1);
 
     // === Step 3: Set up PETSc RHS vector ===
-    Vec b;
-    VecCreateSeq(PETSC_COMM_SELF, nInterior, &b);
-    for (int i = 0; i < nInterior; ++i) {
-        VecSetValue(b, i, rhsInterior(i), INSERT_VALUES);
-    }
-    VecAssemblyBegin(b);
-    VecAssemblyEnd(b);
 
-    // === Step 4: Create PETSc solution vector ===
-    Vec x;
-    VecCreateSeq(PETSC_COMM_SELF, nInterior, &x);
-    VecSet(x, 0.0);
-
-    // === Step 5: Set runtime tolerances ===
-    KSPSetTolerances(ksp, 0.0, tauPsi, PETSC_DEFAULT, gmresMaxIter);
-
-    // === Step 6: Solve system ===
-    KSPSolve(ksp, b, x);
-
-    // === Step 7: Get true residual norm ===
-    PetscReal residualNorm;
-    KSPGetResidualNorm(ksp, &residualNorm);
-    adjRes = static_cast<double>(residualNorm);
-
-    // === Step 8: Build full adjoint vector ===
-    arma::vec psi(P_ * P_, arma::fill::zeros);
-
-    // Fill interior part directly from PETSc vector
-    for (int i = 0; i < nInterior; ++i) {
-        PetscScalar val;
-        VecGetValues(x, 1, &i, &val);
-        psi(startInterior + i) = val;
-    }
 
     // Fill top boundary
     psi.subvec(0, P_ - 1) =
@@ -476,21 +641,46 @@ void LaplaceSimulator::solveAdjoint(const arma::mat& u, double tauPsi,
 
     // === Step 9: Final projection ===
     dFdz = arma::conv_to<arma::vec>::from(-psi.t() * dRdz_);
-
-    // === Step 10: Cleanup ===
-    VecDestroy(&b);
-    VecDestroy(&x);
 }
 
-
+*/
 void LaplaceSimulator::evaluateGradient(const arma::vec& z, double tauPsi,
                                         arma::vec& dFdz, double& adjRes) {
     // TODO: actual implementation
 }
+
 void LaplaceSimulator::computeFiniteDifferenceGradient(const arma::vec& z,
                                                         double eps,
+                                                        double tauR,
                                                         arma::vec& dFdz) {
-    // TODO: implement FD gradient
+    const std::size_t n = z.n_elem;
+    dFdz.set_size(n);
+
+    for (std::size_t i = 0; i < n; ++i) {
+        arma::vec zPlus  = z;
+        arma::vec zMinus = z;
+        zPlus(i)  += eps;
+        zMinus(i) -= eps;
+
+        // === Solve at z + eps e_i ===
+        arma::mat uPlus;
+        SolverStatus statusPlus;
+        solvePrimal(zPlus, tauR, uPlus, statusPlus);
+
+        double fPlus;
+        evaluateObjective(uPlus, zPlus, fPlus);
+
+        // === Solve at z - eps e_i ===
+        arma::mat uMinus;
+        SolverStatus statusMinus;
+        solvePrimal(zMinus, tauR, uMinus, statusMinus);
+
+        double fMinus;
+        evaluateObjective(uMinus, zMinus, fMinus);
+
+        // === Central Difference Approximation ===
+        dFdz(i) = (fPlus - fMinus) / (2.0 * eps);
+    }
 }
 
 

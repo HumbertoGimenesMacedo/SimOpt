@@ -3,100 +3,7 @@
 #include <cassert>
 #include <stdexcept>
 #include <cmath>
-PetscErrorCode LinearAlgebra::ApplyA(Mat A, Vec x, Vec y) {
-    void* ctx_raw;
-    MatShellGetContext(A, &ctx_raw);
-    auto* ctx = static_cast<LinearAlgebra::GmresContext*>(ctx_raw);
-
-    int n = ctx->M * ctx->P;
-
-    // Copy input vector x into preallocated Armadillo vector
-    VecGetValues(x, n, ctx->indices.data(), ctx->x_arma.memptr());
-
-    // Perform block-sparse matrix-vector product: y_arma = A * x_arma
-    LinearAlgebra::blockSparseProduct(ctx->M, ctx->P, *(ctx->Tt), *(ctx->B),
-                                      ctx->x_arma, ctx->y_arma);
-
-    // Copy result back into PETSc vector y
-    for (int i = 0; i < n; ++i) {
-        VecSetValue(y, i, ctx->y_arma(i), INSERT_VALUES);
-    }
-
-    VecAssemblyBegin(y);
-    VecAssemblyEnd(y);
-    return 0;
-}
-
-/*
-PetscErrorCode LinearAlgebra::ApplyA(Mat A, Vec x, Vec y) {
-    void* ctx_raw;
-    MatShellGetContext(A, &ctx_raw);
-    auto* ctx = static_cast<GmresContext*>(ctx_raw);
-
-    int n = ctx->M * ctx->P;
-    arma::vec x_arma(n), y_arma(n);
-    std::vector<PetscInt> indices(n);
-    std::iota(indices.begin(), indices.end(), 0);
-
-    VecGetValues(x, n, indices.data(), x_arma.memptr());
-
-    blockSparseProduct(ctx->M, ctx->P, *(ctx->Tt), *(ctx->B), x_arma, y_arma);
-
-    for (int i = 0; i < n; ++i)
-        VecSetValue(y, i, y_arma(i), INSERT_VALUES);
-
-    VecAssemblyBegin(y);
-    VecAssemblyEnd(y);
-    return 0;
-}*/
-
-/*
-PetscErrorCode LinearAlgebra::ApplyPrecond(PC pc, Vec x, Vec y) {
-    void* ctx_raw;
-    PCShellGetContext(pc, &ctx_raw);
-    auto* ctx = static_cast<GmresContext*>(ctx_raw);
-
-    int n = ctx->M * ctx->P;
-    arma::vec x_arma(n), y_arma(n);
-    std::vector<PetscInt> indices(n);
-    std::iota(indices.begin(), indices.end(), 0);
-
-    VecGetValues(x, n, indices.data(), x_arma.memptr());
-
-    sorPreconditioner(ctx->M, ctx->P, *(ctx->B), x_arma, y_arma);
-
-    for (int i = 0; i < n; ++i)
-        VecSetValue(y, i, y_arma(i), INSERT_VALUES);
-
-    VecAssemblyBegin(y);
-    VecAssemblyEnd(y);
-    return 0;
-}
-*/
-
-PetscErrorCode LinearAlgebra::ApplyPrecond(PC pc, Vec x, Vec y) {
-    void* ctx_raw;
-    PCShellGetContext(pc, &ctx_raw);
-    auto* ctx = static_cast<LinearAlgebra::GmresContext*>(ctx_raw);
-
-    int n = ctx->M * ctx->P;
-
-    // Copy input vector x into preallocated buffer
-    VecGetValues(x, n, ctx->indices.data(), ctx->x_arma.memptr());
-
-    // Apply SOR preconditioner: y_arma = M^{-1} * x_arma
-    LinearAlgebra::sorPreconditioner(ctx->M, ctx->P, *(ctx->B),
-                                     ctx->x_arma, ctx->y_arma);
-
-    // Copy result back into PETSc vector y
-    for (int i = 0; i < n; ++i) {
-        VecSetValue(y, i, ctx->y_arma(i), INSERT_VALUES);
-    }
-
-    VecAssemblyBegin(y);
-    VecAssemblyEnd(y);
-    return 0;
-}
+#include <omp.h>
 
 void LinearAlgebra::scalarThomas(double aBar,
                            double bBar,
@@ -253,6 +160,8 @@ void LinearAlgebra::arnoldi(const arma::vec& z, int m,
                        const std::function<void(const arma::vec&, arma::vec&)>& applyA,
                        const std::function<void(const arma::vec&, arma::vec&)>& applyPrecond)
 {
+    // If breakdown: return Q (n × (k+1)) and H ((k+1) × k)
+// Else: return full Q (n × (m+1)) and H ((m+1) × m)
     const double tol = 1e-12;
     int n = z.n_elem;
 
@@ -262,24 +171,29 @@ void LinearAlgebra::arnoldi(const arma::vec& z, int m,
     arma::vec q = z / arma::norm(z);
     Q.col(0) = q;
 
+    
+    arma::vec Aq(q.n_elem, arma::fill::zeros);
+    arma::vec w(q.n_elem, arma::fill::zeros);
+
     for (int k = 0; k < m; ++k) {
-        arma::vec Aq(q.n_elem, arma::fill::zeros);
+        //arma::vec Aq(q.n_elem, arma::fill::zeros);
+        Aq.zeros();
         applyA(q, Aq);  // A * q
 
-        arma::vec w(q.n_elem, arma::fill::zeros);
+        w.zeros();
         applyPrecond(Aq, w); // M^{-1} * A * q
 
         for (int j = 0; j <= k; ++j) {
             H(j, k) = arma::dot(Q.col(j), w);
             w -= H(j, k) * Q.col(j);
         }
-
+/*
         // Reorthogonalization step (optional but recommended)
         for (int j = 0; j <= k; ++j) {
             double correction = arma::dot(Q.col(j), w);
             H(j, k) += correction;
             w -= correction * Q.col(j);
-        }
+        }*/
 
         H(k + 1, k) = arma::norm(w);
 
@@ -289,16 +203,19 @@ void LinearAlgebra::arnoldi(const arma::vec& z, int m,
         } else {
             k_arnold = k;
             Q = Q.cols(0, k);
-            H = H.submat(0, 0, k, k);
+            //H = H.submat(0, 0, k, k);
+            H = H.submat(0, 0, k, k - 1);
             return;
         }
     }
 
     k_arnold = m;
-    Q = Q.cols(0, m);
+    //Q = Q.cols(0, m);
     // H remains (m+1)-by-m for full Krylov projection
 }
 
+
+/*
 void LinearAlgebra::gmres(const arma::vec& b, double tol, int m, int maxRestart,
                   arma::vec& x, double& finalResidual,
                   int M, int P,
@@ -347,5 +264,57 @@ void LinearAlgebra::gmres(const arma::vec& b, double tol, int m, int maxRestart,
         ++iter;
     }
     std::cout << iter << std::endl;
+    finalResidual = trueResidual;
+}
+*/
+
+void LinearAlgebra::gmres(const arma::vec& b, double tol, int m, int maxRestart,
+                          arma::vec& x, double& finalResidual,
+                          int M, int P,
+                          const arma::sp_mat& Tt,
+                          const arma::sp_mat& B) {
+
+    const int n = b.n_elem;
+    x.zeros(n);  // Initial guess x₀ = 0
+
+    arma::vec r = b;  // Initial residual r₀ = b - A*x₀ = b
+    double trueResidual = arma::norm(r);
+    int iter = 0;
+
+    while (trueResidual > tol && iter < maxRestart) {
+        // === Apply preconditioner z = M⁻¹ r ===
+        arma::vec z;
+        LinearAlgebra::sorPreconditioner(M, P, B, r, z);
+
+        // === Arnoldi process ===
+        arma::mat Q, H;
+        int kArnold = 0;
+
+        LinearAlgebra::arnoldi(z, m, Q, H, kArnold,
+            [&](const arma::vec& x_, arma::vec& y_) {
+                LinearAlgebra::blockSparseProduct(M, P, Tt, B, x_, y_);
+            },
+            [&](const arma::vec& v_, arma::vec& z_) {
+                LinearAlgebra::sorPreconditioner(M, P, B, v_, z_);
+            });
+
+        // === Solve least-squares problem ||beta * e1 - H y|| ===
+        arma::vec baux = arma::zeros(kArnold + 1);
+        baux(0) = arma::norm(z);
+
+        arma::vec y;
+        arma::solve(y, H, baux);  // Use robust solve (QR or fallback)
+
+        // === Update solution ===
+        x += Q.cols(0, kArnold - 1) * y;
+
+        // === Recompute residual ===
+        arma::vec Ax;
+        LinearAlgebra::blockSparseProduct(M, P, Tt, B, x, Ax);
+        r = b - Ax;
+        trueResidual = arma::norm(r);
+        ++iter;
+    }
+
     finalResidual = trueResidual;
 }

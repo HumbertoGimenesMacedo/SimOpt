@@ -50,7 +50,7 @@ public:
      * @param z Design vector.
      * @return Objective function value.
      */
-    virtual double evaluateObjective(const arma::mat& u, const arma::vec& z) const = 0;
+    virtual void evaluateObjective(const arma::mat& u, const arma::vec& z, double& f) const = 0;
 
     /**
      * @brief Solve the adjoint system and compute the gradient.
@@ -85,7 +85,7 @@ public:
      * @param epsilon Perturbation size for finite differences.
      * @param dFdz Output: approximated gradient vector.
      */
-    virtual void computeFiniteDifferenceGradient(const arma::vec& z, double epsilon,
+    virtual void computeFiniteDifferenceGradient(const arma::vec& z, double epsilon, double tauR,
                                                  arma::vec& dFdz) = 0;
 };
 

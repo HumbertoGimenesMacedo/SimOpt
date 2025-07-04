@@ -65,6 +65,23 @@ public:
      */
     arma::vec analyticalSolution(const arma::mat& samples) const;
 
+    void blockThomasSolver(
+    const arma::mat& T,
+    const arma::mat& B,
+    const arma::vec& d,    // length = M*n
+    arma::vec& u           // will become length = (M+2)*n
+);
+
+
+    void blockThomasOnce(
+    const arma::mat& T,
+    const arma::mat& B,
+    const arma::vec& d,   // length = M*n
+    arma::vec& u          // will become length = (M+2)*n
+);
+
+    void adjoint(const arma::mat& u, arma::vec& dFdz);
+
     /**
      * @brief Solve the primal Laplace equation.
      * @param z Design vector.
@@ -81,7 +98,7 @@ public:
      * @param z Design vector.
      * @return Scalar objective value.
      */
-    double evaluateObjective(const arma::mat& u, const arma::vec& z) const override;
+    void evaluateObjective(const arma::mat& u, const arma::vec& z, double& f) const  override;
 
     /**
      * @brief Solve the adjoint system and compute gradient.
@@ -109,7 +126,7 @@ public:
      * @param epsilon Perturbation size.
      * @param dFdz Output: approximated gradient.
      */
-    void computeFiniteDifferenceGradient(const arma::vec& z, double epsilon,
+    void computeFiniteDifferenceGradient(const arma::vec& z, double epsilon, double tauR,
                                          arma::vec& dFdz) override;
 
     /**
@@ -198,9 +215,6 @@ private:
     /// Absolute cap on ADI iterations before giving up.
     static constexpr int    MAX_SOLVER_ITERATIONS = 1000000;
 
-    Mat A_shell;
-    KSP ksp;
-    PC pc;
     int gmresRestart = 4;
     int gmresMaxIter = 500;
 };

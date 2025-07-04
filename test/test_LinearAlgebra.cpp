@@ -3,7 +3,6 @@
 #include "LaplaceSimulator.hpp"
 #include <armadillo>
 #include <chrono>
-#include <petscksp.h>
 
 TEST_CASE("LinearAlgebra::thomas solves constant‐coefficient tridiagonal systems", "[thomas]") {
     arma::arma_rng::set_seed(123);
