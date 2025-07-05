@@ -66,6 +66,122 @@ void LinearAlgebra::scalarThomas(double aBar,
     }
 }
 
+void LinearAlgebra::computeResidual(const arma::mat& T,
+                                    const arma::mat& B,
+                                    const arma::vec& d,
+                                    const arma::vec& u,
+                                    arma::vec& r)
+{
+    const int n = T.n_rows;
+    const int M = d.n_rows / n;
+
+    r.set_size(M * n);
+
+    for (int blk = 0; blk < M; ++blk) {
+        int g = blk + 1;
+
+        arma::vec ug = u.subvec(g * n,     g * n + n - 1);
+        arma::vec ul = u.subvec((g - 1) * n, (g - 1) * n + n - 1);
+        arma::vec ur = u.subvec((g + 1) * n, (g + 1) * n + n - 1);
+
+        arma::vec Au = T * ug + B * ul + B * ur;
+
+        r.subvec(blk * n, blk * n + n - 1) =
+            d.subvec(blk * n, blk * n + n - 1) - Au;
+    }
+}
+
+void LinearAlgebra::blockThomas(const arma::mat& T,
+                                 const arma::mat& B,
+                                 const arma::vec& d,
+                                 arma::vec& u)
+{
+    const int n        = T.n_rows;         // Block size (p)
+    const int M        = d.n_rows / n;     // Number of interior blocks
+    const int fullSize = (M + 2) * n;      // Total size with boundary padding
+
+    // === [1] Initialize the output vector with zeros ===
+    u.set_size(fullSize);
+    u.zeros();  // Zero Dirichlet boundary conditions
+
+    // === [2] Allocate temporary block-wise storage ===
+    std::vector<arma::mat> Tn(M, arma::mat(n, n));  // Modified diagonal blocks
+    std::vector<arma::mat> L(M, arma::mat(n, n));   // Multipliers
+    std::vector<arma::vec> dn(M, arma::vec(n));     // Modified RHS
+    std::vector<arma::vec> ublk(M, arma::vec(n));   // Solution blocks
+
+    // === [3] Forward elimination ===
+    Tn[0] = T;
+    dn[0] = d.subvec(0, n - 1);
+
+    for (int i = 1; i < M; ++i) {
+        dn[i] = d.subvec(i * n, (i + 1) * n - 1);
+
+        // Solve Tn[i-1] * L[i] = B → L[i] = Tn[i-1]^{-1} * B
+        L[i] = arma::solve(Tn[i - 1], B);
+
+        // Update diagonal block: Tn[i] = T - L[i] * B
+        Tn[i] = T - L[i] * B;
+
+        // Update RHS: dn[i] = dn[i] - L[i] * dn[i-1]
+        dn[i] -= L[i] * dn[i - 1];
+    }
+
+    // === [4] Backward substitution ===
+    arma::vec next = arma::zeros<arma::vec>(n);  // u_{i+1}, zero at boundary
+
+    for (int i = M - 1; i >= 0; --i) {
+        arma::vec rhs = dn[i] - B * next;
+        ublk[i] = arma::solve(Tn[i], rhs);
+        next = ublk[i];
+    }
+
+    // === [5] Copy block solution into the full solution vector ===
+    for (int i = 0; i < M; ++i) {
+        const int offset = (i + 1) * n;
+        u.subvec(offset, offset + n - 1) = ublk[i];
+    }
+}
+
+void LinearAlgebra::blockThomas(const arma::mat& T,
+                                 const arma::mat& B,
+                                 const arma::vec& d,
+                                 arma::vec& u,
+                                 bool refine,
+                                 int maxIter,
+                                 double tol)
+{
+    // 1. Initial block Thomas solve (no refinement)
+    blockThomas(T, B, d, u);
+
+    // 2. Return early if refinement not requested
+    if (!refine)
+        return;
+
+    // 3. Refinement loop
+    for (int iter = 0; iter < maxIter; ++iter) {
+        // 3.1 Compute residual: r = d - A * u
+        arma::vec r;
+        LinearAlgebra::computeResidual(T, B, d, u, r);
+
+        // 3.2 Check convergence
+        if (arma::norm(r) < tol)
+            break;
+
+        // 3.3 Solve correction system: A * δ = r
+        arma::vec delta;
+        blockThomas(T, B, r, delta);
+
+        // 3.4 Update interior solution
+        const int n = T.n_rows;
+        const int M = d.n_rows / n;
+        for (int blk = 0; blk < M; ++blk) {
+            int off = (blk + 1) * n;
+            u.subvec(off, off + n - 1) += delta.subvec(off, off + n - 1);
+        }
+    }
+}
+
 void LinearAlgebra::blockSparseProduct(int M, int P,
                                        const arma::sp_mat& Tt,
                                        const arma::sp_mat& B,

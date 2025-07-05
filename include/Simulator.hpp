@@ -85,8 +85,8 @@ public:
      * @param epsilon Perturbation size for finite differences.
      * @param dFdz Output: approximated gradient vector.
      */
-    virtual void computeFiniteDifferenceGradient(const arma::vec& z, double epsilon, double tauR,
-                                                 arma::vec& dFdz) = 0;
+    void computeFiniteDifferenceGradient(const arma::vec& z, double epsilon, double tauR,
+                                                 arma::vec& dFdz);
 };
 
 #endif // SIMULATOR_HPP

@@ -3,8 +3,8 @@
 
 #include "Simulator.hpp"
 #include "LinearAlgebra.hpp"
+#include "AdjointMethod.hpp"
 #include <armadillo>
-#include <petscksp.h>
 
 /**
  * @class LaplaceSimulator
@@ -13,15 +13,13 @@
 class LaplaceSimulator : public Simulator {
 public:
 
-    LinearAlgebra::GmresContext gmresCtx;
-
     /**
      * @brief Construct a Laplace simulator.
      * @param L Domain length.
      * @param M Grid size.
      * @param p Polynomial degree for the non-zero boundary condition.
      */
-    LaplaceSimulator(double L, int M, int p);
+    LaplaceSimulator(double L, int M, int p, AdjointMethod method = AdjointMethod::ITERATIVE);
 
     /**
      * @brief Destructor.
@@ -121,15 +119,6 @@ public:
                           arma::vec& dFdz, double& adjointResidual) override;
 
     /**
-     * @brief Compute gradient using finite differences (for validation).
-     * @param z Design vector.
-     * @param epsilon Perturbation size.
-     * @param dFdz Output: approximated gradient.
-     */
-    void computeFiniteDifferenceGradient(const arma::vec& z, double epsilon, double tauR,
-                                         arma::vec& dFdz) override;
-
-    /**
      * @brief Set the domain length \f$L\f$.
      * @param L Domain length (must be positive and finite).
      * @throws std::invalid_argument if L is not valid.
@@ -215,8 +204,21 @@ private:
     /// Absolute cap on ADI iterations before giving up.
     static constexpr int    MAX_SOLVER_ITERATIONS = 1000000;
 
-    int gmresRestart = 4;
+    int gmresRestart = 10;
     int gmresMaxIter = 500;
+
+    int nInterior_;
+    int startInterior_, endInterior_;
+    int startBottom_, endBottom_;
+
+    // Pointer to the selected adjoint method
+    std::function<void(const arma::mat&, double, arma::vec&, double&)> adjointSolverFunc;
+
+    void solveAdjointDirect(const arma::mat& u, arma::vec& dFdz);
+    void solveAdjointIterative(const arma::mat& u, double tauPsi,
+                            arma::vec& dFdz, double& adjRes);
+
+
 };
 
 #endif // LAPLACESIMULATOR_HPP

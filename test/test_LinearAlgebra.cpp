@@ -4,7 +4,7 @@
 #include <armadillo>
 #include <chrono>
 
-TEST_CASE("LinearAlgebra::thomas solves constant‐coefficient tridiagonal systems", "[thomas]") {
+TEST_CASE("LinearAlgebra::thomas solves constant‐coefficient tridiagonal systems", "[scalarThomas]") {
     arma::arma_rng::set_seed(123);
 
     for (int n : {5, 10, 50}) {
@@ -37,6 +37,61 @@ TEST_CASE("LinearAlgebra::thomas solves constant‐coefficient tridiagonal syste
         for (int i = 0; i < n; ++i) {
             REQUIRE(x_thomas[i] == Approx(x_expected[i]).epsilon(1e-8));
         }
+    }
+}
+
+TEST_CASE("blockThomas vs. arma::solve on block-tridiagonal system", "[blockThomas]") 
+{
+    // --- Problem setup ---
+    const int M = 2;                   // Number of interior blocks
+    const int n = 4;                   // Block size
+    const int fullSize = (M + 2) * n;  // Total padded size
+    const int interiorSize = M * n;
+
+    arma::vec u(fullSize, arma::fill::zeros);  // padded solution
+    arma::vec d(interiorSize);                 // RHS for interior
+    for (int i = 0; i < interiorSize; ++i)
+        d(i) = i + 1.0;
+
+    // --- Simple test blocks: identity on diagonal, zero on off-diagonal ---
+    arma::mat T = arma::eye<arma::mat>(n, n);
+    arma::mat B = arma::zeros<arma::mat>(n, n);
+
+    // --- Run the blockThomas solver ---
+    LinearAlgebra::blockThomas(T, B, d, u, /*refine=*/false, /*maxIter=*/0, /*tol=*/1e-12);
+
+    // --- Extract interior solution ---
+    arma::vec u_blocksol = u.subvec(n, n + interiorSize - 1);
+
+    // --- Build full dense system A to compare ---
+    arma::mat A(interiorSize, interiorSize, arma::fill::zeros);
+    for (int blk = 0; blk < M; ++blk) {
+        int row = blk * n;
+
+        // Diagonal block
+        A.submat(row, row, row + n - 1, row + n - 1) = T;
+
+        // Sub-diagonal
+        if (blk > 0) {
+            int col = (blk - 1) * n;
+            A.submat(row, col, row + n - 1, col + n - 1) = B;
+        }
+
+        // Super-diagonal
+        if (blk < M - 1) {
+            int col = (blk + 1) * n;
+            A.submat(row, col, row + n - 1, col + n - 1) = B;
+        }
+    }
+
+    // --- Solve using arma::solve for reference ---
+    arma::vec u_ref = arma::solve(A, d);
+
+    // --- Compare results ---
+    const double tol = 1e-10;
+    REQUIRE(u_blocksol.n_elem == u_ref.n_elem);
+    for (arma::uword i = 0; i < u_ref.n_elem; ++i) {
+        REQUIRE(u_blocksol(i) == Approx(u_ref(i)).margin(tol));
     }
 }
 
@@ -173,223 +228,3 @@ TEST_CASE("Arnoldi process generates orthonormal basis and Krylov projection", "
     double arnoldiError = arma::norm(MAQ - QH);
     REQUIRE(arnoldiError < 1e-10);
 }
-
-/*
-struct GmresContext {
-    int M, P;
-    const arma::sp_mat* Tt;
-    const arma::sp_mat* B;
-};
-
-PetscErrorCode ApplyA(Mat A, Vec x, Vec y) {
-    void* ctx_raw;
-    MatShellGetContext(A, &ctx_raw);
-    auto* ctx = static_cast<GmresContext*>(ctx_raw);
-
-    int n = ctx->M * ctx->P;
-    arma::vec x_arma(n), y_arma(n);
-    std::vector<PetscInt> indices(n);
-    std::iota(indices.begin(), indices.end(), 0);  // [0, 1, ..., n-1]
-
-    VecGetValues(x, n, indices.data(), x_arma.memptr());
-
-    LinearAlgebra::blockSparseProduct(ctx->M, ctx->P, *(ctx->Tt), *(ctx->B), x_arma, y_arma);
-
-    for (int i = 0; i < n; ++i)
-        VecSetValue(y, i, y_arma(i), INSERT_VALUES);
-
-    VecAssemblyBegin(y);
-    VecAssemblyEnd(y);
-    return 0;
-}
-
-PetscErrorCode ApplyPrecond(PC pc, Vec x, Vec y) {
-    void* ctx_raw;
-    PCShellGetContext(pc, &ctx_raw);
-    auto* ctx = static_cast<GmresContext*>(ctx_raw);
-
-    int n = ctx->M * ctx->P;
-    arma::vec x_arma(n), y_arma(n);
-    std::vector<PetscInt> indices(n);
-    std::iota(indices.begin(), indices.end(), 0);  // [0, 1, ..., n-1]
-
-    VecGetValues(x, n, indices.data(), x_arma.memptr());
-
-    LinearAlgebra::sorPreconditioner(ctx->M, ctx->P, *(ctx->B), x_arma, y_arma);
-
-    for (int i = 0; i < n; ++i)
-        VecSetValue(y, i, y_arma(i), INSERT_VALUES);
-
-    VecAssemblyBegin(y);
-    VecAssemblyEnd(y);
-    return 0;
-}
-
-struct GmresContext {
-        int M;                       ///< Number of blocks in block-tridiagonal system
-        int P;                       ///< Size of each block
-        const arma::sp_mat* Tt;      ///< Pointer to Tᵗ matrix
-        const arma::sp_mat* B;       ///< Pointer to B matrix
-
-        arma::vec x_arma;            ///< Reusable buffer for input vector
-        arma::vec y_arma;            ///< Reusable buffer for output vector
-        std::vector<PetscInt> indices;  ///< Reusable index vector
-
-        /// \brief Initialize internal buffers based on M and P
-        void initializeBuffers() {
-            int n = M * P;
-            x_arma.set_size(n);
-            y_arma.set_size(n);
-            indices.resize(n);
-            std::iota(indices.begin(), indices.end(), 0);
-        }
-    };
-
-    PetscErrorCode ApplyA(Mat A, Vec x, Vec y) {
-    void* ctx_raw;
-    MatShellGetContext(A, &ctx_raw);
-    auto* ctx = static_cast<LinearAlgebra::GmresContext*>(ctx_raw);
-
-    int n = ctx->M * ctx->P;
-
-    // Copy input vector x into preallocated Armadillo vector
-    VecGetValues(x, n, ctx->indices.data(), ctx->x_arma.memptr());
-
-    // Perform block-sparse matrix-vector product: y_arma = A * x_arma
-    LinearAlgebra::blockSparseProduct(ctx->M, ctx->P, *(ctx->Tt), *(ctx->B),
-                                      ctx->x_arma, ctx->y_arma);
-
-    // Copy result back into PETSc vector y
-    for (int i = 0; i < n; ++i) {
-        VecSetValue(y, i, ctx->y_arma(i), INSERT_VALUES);
-    }
-
-    VecAssemblyBegin(y);
-    VecAssemblyEnd(y);
-    return 0;
-}
-
-PetscErrorCode ApplyPrecond(PC pc, Vec x, Vec y) {
-    void* ctx_raw;
-    PCShellGetContext(pc, &ctx_raw);
-    auto* ctx = static_cast<LinearAlgebra::GmresContext*>(ctx_raw);
-
-    int n = ctx->M * ctx->P;
-
-    // Copy input vector x into preallocated buffer
-    VecGetValues(x, n, ctx->indices.data(), ctx->x_arma.memptr());
-
-    // Apply SOR preconditioner: y_arma = M^{-1} * x_arma
-    LinearAlgebra::sorPreconditioner(ctx->M, ctx->P, *(ctx->B),
-                                     ctx->x_arma, ctx->y_arma);
-
-    // Copy result back into PETSc vector y
-    for (int i = 0; i < n; ++i) {
-        VecSetValue(y, i, ctx->y_arma(i), INSERT_VALUES);
-    }
-
-    VecAssemblyBegin(y);
-    VecAssemblyEnd(y);
-    return 0;
-}
-
-TEST_CASE("GMRES implementation compared to PETSc", "[gmres]") {
-    const int L = 1;
-    const int M = 64;
-    const int p = 2;
-    const int P = M + 2;
-
-    LaplaceSimulator sim(L, M, p);
-    int n = M * P;
-    arma::vec b = arma::randu<arma::vec>(n);
-
-    arma::vec x_custom;
-    double tol = 1e-7;
-    int restart = 4;
-    int maxIter = 1000;
-    double residual_custom = 0.0;
-
-    auto t1 = std::chrono::high_resolution_clock::now();
-    LinearAlgebra::gmres(b, tol, 4, maxIter, x_custom, residual_custom, M, P, sim.getTtSparse(), sim.getBSparse());
-    auto t2 = std::chrono::high_resolution_clock::now();
-    double time_custom = std::chrono::duration<double>(t2 - t1).count();
-
-    PetscInitialize(NULL, NULL, NULL, NULL);
-
-    GmresContext ctx{M, P, &sim.getTtSparse(), &sim.getBSparse()};
-
-    Mat A_shell;
-    MatCreateShell(PETSC_COMM_SELF, n, n, n, n, &ctx, &A_shell);
-    MatShellSetOperation(A_shell, MATOP_MULT, (void(*)(void))ApplyA);
-
-    KSP ksp;
-    KSPCreate(PETSC_COMM_SELF, &ksp);
-    KSPSetOperators(ksp, A_shell, A_shell);
-
-    PC pc;
-    KSPGetPC(ksp, &pc);
-    PCSetType(pc, PCSHELL);
-    PCShellSetContext(pc, &ctx);
-    PCShellSetApply(pc, ApplyPrecond);
-
-    //KSPSetTolerances(ksp, PETSC_DEFAULT, tol, PETSC_DEFAULT, maxIter);
-    
-    KSPSetTolerances( ksp, 0, tol, PETSC_DEFAULT, maxIter);
-    KSPSetType(ksp, KSPGMRES);
-    KSPSetNormType(ksp, KSP_NORM_UNPRECONDITIONED);
-    KSPGMRESSetRestart(ksp, restart);
-    //KSPSetFromOptions(ksp);
-
-    Vec x_petsc, b_petsc;
-    VecCreateSeq(PETSC_COMM_SELF, n, &b_petsc);
-    VecCreateSeq(PETSC_COMM_SELF, n, &x_petsc);
-
-    for (int i = 0; i < n; ++i)
-        VecSetValue(b_petsc, i, b(i), INSERT_VALUES);
-
-    VecAssemblyBegin(b_petsc);
-    VecAssemblyEnd(b_petsc);
-
-    auto t3 = std::chrono::high_resolution_clock::now();
-    KSPSolve(ksp, b_petsc, x_petsc);
-    auto t4 = std::chrono::high_resolution_clock::now();
-    double time_petsc = std::chrono::duration<double>(t4 - t3).count();
-
-    PetscReal residual_norm;
-    KSPGetResidualNorm(ksp, &residual_norm);
-    std::cout << "Final PETSc residual norm: " << residual_norm << "\n";
-    std::cout << "Final custom PETSc residual norm: " << residual_custom << "\n";
-
-    int its;
-    KSPGetIterationNumber(ksp, &its);
-
-    arma::vec x_petsc_arma(n);
-    for (int i = 0; i < n; ++i) {
-        PetscScalar val;
-        VecGetValues(x_petsc, 1, &i, &val);
-        x_petsc_arma(i) = val;
-    }
-
-    // === Compute true residual r = b - A * x ===
-    arma::vec Ax(n, arma::fill::zeros);
-    LinearAlgebra::blockSparseProduct(M, P, sim.getTtSparse(), sim.getBSparse(), x_petsc_arma, Ax);
-    arma::vec r_true = b - Ax;
-    double true_residual_norm = arma::norm(r_true, 2);
-
-    std::cout << "True PETSc residual norm ||b - Ax||: " << true_residual_norm << "\n";
-
-    double diff = arma::norm(x_custom - x_petsc_arma, "inf");
-
-    std::cout << "[GMRES Comparison]\n";
-    std::cout << "Custom GMRES time: " << time_custom << " s\n";
-    std::cout << "PETSc GMRES time:  " << time_petsc << " s, iterations: " << its << "\n";
-    std::cout << "Max difference:    " << diff << "\n";
-
-    VecDestroy(&x_petsc);
-    VecDestroy(&b_petsc);
-    KSPDestroy(&ksp);
-    PetscFinalize();
-
-    REQUIRE(diff < 1e-6);
-}
-*/

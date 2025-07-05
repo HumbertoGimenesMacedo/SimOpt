@@ -2,7 +2,6 @@
 #define LINEARALGEBRA_HPP
 
 #include <armadillo>
-#include <petscksp.h>
 
 /**
  * @file LinearAlgebra.hpp
@@ -10,41 +9,6 @@
  */
 class LinearAlgebra {
 public:
-
-    /// \brief Context for PETSc GMRES using shell matrix and custom preconditioner.
-    struct GmresContext {
-        int M;                       ///< Number of blocks in block-tridiagonal system
-        int P;                       ///< Size of each block
-        const arma::sp_mat* Tt;      ///< Pointer to Tᵗ matrix
-        const arma::sp_mat* B;       ///< Pointer to B matrix
-
-        arma::vec x_arma;            ///< Reusable buffer for input vector
-        arma::vec y_arma;            ///< Reusable buffer for output vector
-        std::vector<PetscInt> indices;  ///< Reusable index vector
-
-        /// \brief Initialize internal buffers based on M and P
-        void initializeBuffers() {
-            int n = M * P;
-            x_arma.set_size(n);
-            y_arma.set_size(n);
-            indices.resize(n);
-            std::iota(indices.begin(), indices.end(), 0);
-        }
-    };
-
-    /// \brief PETSc shell matrix multiplication using custom blockSparseProduct.
-    /// \param A PETSc shell matrix.
-    /// \param x Input vector.
-    /// \param y Output vector A * x.
-    /// \return 0 on success.
-    static PetscErrorCode ApplyA(Mat A, Vec x, Vec y);
-
-    /// \brief PETSc shell preconditioner using custom SOR.
-    /// \param pc PETSc preconditioner context.
-    /// \param x Input vector.
-    /// \param y Output vector M^{-1} * x.
-    /// \return 0 on success.
-    static PetscErrorCode ApplyPrecond(PC pc, Vec x, Vec y);
 
     /**
      * @brief Solve a constant‐coefficient tridiagonal system via the Thomas algorithm.
@@ -65,24 +29,74 @@ public:
                        double cBar,
                        const arma::vec& dBar,
                        arma::vec& u);
-
+    
     /**
-     * @brief Solve a block‐tridiagonal system (block‐Thomas).
+     * @brief Compute the residual vector \f$ \mathbf{r} = \mathbf{d} - A \mathbf{u} \f$,
+     *        where \f$ A \f$ is a block tridiagonal matrix with block entries defined by T and B.
      *
-     * Given blocks \p T (sub‐ and super‐diagonal) and \p B (main‐diagonal),
-     * solves the system for a right‐hand side \p d (length = M × n).  
-     * The output \p u has length = (M+2) × n.
+     * Assumes the solution vector \p u is zero-padded with Dirichlet boundary values,
+     * and has size \f$ (M + 2) \times n \f$. The right-hand side vector \p d has size \f$ M \times n \f$.
      *
-     * @param T Block sub‐ and super‐diagonal matrix (size n×n).
-     * @param B Block main‐diagonal matrix (size n×n).
-     * @param d Right‐hand side vector of length M × n.
-     * @param u Output solution vector of length (M+2) × n.
-     * @throws std::invalid_argument if dimensions are incompatible.
+     * @param T Block on the main diagonal (n × n)
+     * @param B Block on the sub- and super-diagonals (n × n)
+     * @param d Right-hand side vector (length = M × n)
+     * @param u Solution vector with Dirichlet padding (length = (M+2) × n)
+     * @param r Output residual vector (length = M × n)
+     */
+    static void computeResidual(const arma::mat& T,
+                                 const arma::mat& B,
+                                 const arma::vec& d,
+                                 const arma::vec& u,
+                                 arma::vec& r);
+    
+    /**
+     * @brief Solves a block tridiagonal linear system with zero boundary conditions using the Thomas algorithm.
+     *
+     * This method solves a system of the form:
+     * \f[
+     * \begin{bmatrix}
+     * T      & B      &        &        \\
+     * B      & T      & B      &        \\
+     *        & \ddots & \ddots & \ddots \\
+     *        &        & B      & T
+     * \end{bmatrix}
+     * \begin{bmatrix}
+     * u_1 \\
+     * u_2 \\
+     * \vdots \\
+     * u_M
+     * \end{bmatrix}
+     * =
+     * \begin{bmatrix}
+     * d_1 \\
+     * d_2 \\
+     * \vdots \\
+     * d_M
+     * \end{bmatrix}
+     * \f]
+     * with implicit homogeneous Dirichlet boundary conditions \f$ u_0 = u_{M+1} = 0 \f$.
+     *
+     * The blocks T and B are dense matrices of size \f$ p \times p \f$.
+     * The solution is returned in a vector \f$ u \f$ of size \f$ (M+2) \cdot p \f$, with boundary entries zeroed.
+     *
+     * @param T Diagonal block matrix (size p × p), repeated along the main diagonal.
+     * @param B Off-diagonal block matrix (size p × p), appears below and above the diagonal.
+     * @param d Right-hand side vector of size M · p.
+     * @param u Output vector of size (M+2) · p, filled with the solution. Boundary entries are set to zero.
      */
     static void blockThomas(const arma::mat& T,
-                                  const arma::mat& B,
-                                  const arma::vec& d,
-                                  arma::vec& u);
+                            const arma::mat& B,
+                            const arma::vec& d,
+                            arma::vec& u);
+    
+    static void blockThomas(const arma::mat& T,
+                            const arma::mat& B,
+                            const arma::vec& d,
+                            arma::vec& u, 
+                            bool refine,        ///< whether to apply iterative refinement
+                            int maxIter = 2,    ///< number of passes
+                            double tol = 1e-12  ///< residual tolerance
+                            );
     
     /**
      * @brief Performs a block sparse matrix-vector product y = Ax where A has a block-tridiagonal structure  

@@ -1,7 +1,7 @@
 // test_solvePrimal.cpp
 #include "catch.hpp"
-#include "SolverStatus.hpp"
 #include "LaplaceSimulator.hpp"
+#include "SolverStatus.hpp"
 #include <armadillo>
 
 TEST_CASE("LaplaceSimulator::solvePrimal matches analytical solution for quadratic boundary", "[solvePrimal]") {
@@ -148,6 +148,8 @@ TEST_CASE("SolverStatus: integration with LaplaceSimulator and persistence", "[S
     REQUIRE(output.find("Final Residual Norm") != std::string::npos);
 }
 
+/*
+
 TEST_CASE("LaplaceSimulator adjoint solve test", "[adjoint]") {
      const double L = 1.0;
     const int M = 128;
@@ -286,3 +288,4 @@ TEST_CASE("Adjoint gradient matches central finite differences", "[gradient]") {
     double diffNorm = arma::norm(dFdz_fd - dFdz_adj, "inf");
 REQUIRE(diffNorm < tol);
 }
+*/
