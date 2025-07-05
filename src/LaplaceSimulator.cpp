@@ -7,17 +7,7 @@ LaplaceSimulator::LaplaceSimulator(double L, int M, int p, AdjointMethod method)
     setPolynomialDegree(p);
     initialize();
 
-    if (method == AdjointMethod::DIRECT) {
-        adjointSolverFunc = [this](const arma::mat& u, double /*tauPsi*/,
-                                   arma::vec& dFdz, double& /*residual*/) {
-            this->solveAdjointDirect(u, dFdz);
-        };
-    } else {
-        adjointSolverFunc = [this](const arma::mat& u, double tauPsi,
-                                   arma::vec& dFdz, double& residual) {
-            this->solveAdjointIterative(u, tauPsi, dFdz, residual);
-        };
-    }
+    setAdjointMethod(method);
 
     nInterior_     = M_ * P_;
     startInterior_ = P_;
@@ -438,8 +428,7 @@ void LaplaceSimulator::solveAdjointIterative(const arma::mat& u, double tauPsi,
     LinearAlgebra::gmres(
         dFdy.subvec(startInterior_, endInterior_ - 1),
         tauPsi, gmresRestart, gmresMaxIter,
-        psiInterior, adjRes,
-        M_, P_, Tt_sparse_, B_sparse_);
+        psiInterior, adjRes, Tt_sparse_, B_sparse_);
       
     // === Step 3: Assemble full adjoint vector psi ===
     arma::vec psi(P_ * P_, arma::fill::zeros);
@@ -465,6 +454,21 @@ void LaplaceSimulator::solveAdjoint(const arma::mat& u, double tauPsi,
 void LaplaceSimulator::evaluateGradient(const arma::vec& z, double tauPsi,
                                         arma::vec& dFdz, double& adjRes) {
     // TODO: actual implementation
+}
+
+void LaplaceSimulator::setAdjointMethod(AdjointMethod method) {
+
+    if (method == AdjointMethod::DIRECT) {
+        adjointSolverFunc = [this](const arma::mat& u, double /*tauPsi*/,
+                                   arma::vec& dFdz, double& /*residual*/) {
+            this->solveAdjointDirect(u, dFdz);
+        };
+    } else {
+        adjointSolverFunc = [this](const arma::mat& u, double tauPsi,
+                                   arma::vec& dFdz, double& residual) {
+            this->solveAdjointIterative(u, tauPsi, dFdz, residual);
+        };
+    }
 }
 
 void LaplaceSimulator::setDomainLength(double L) {

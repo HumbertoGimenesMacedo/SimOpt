@@ -5,7 +5,7 @@ HISTORY    ?= 0
 ifeq ($(BUILD_MODE),debug)
     CXXFLAGS_OPT := -g -O0
 else ifeq ($(BUILD_MODE),release)
-    CXXFLAGS_OPT := -O3 -DNDEBUG -march=native -DARMA_NO_DEBUG -fopenmp
+    CXXFLAGS_OPT := -O3 -DNDEBUG -march=native -DARMA_NO_DEBUG -DUNIT_TESTING
 else
     $(error Unknown BUILD_MODE: $(BUILD_MODE))
 endif

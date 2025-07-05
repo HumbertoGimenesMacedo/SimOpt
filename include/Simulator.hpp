@@ -77,16 +77,25 @@ public:
                                  arma::vec& dFdz, double& adjointResidual) = 0;
 
     /**
-     * @brief Compute gradient using finite differences (for validation).
-     * 
-     * This method internally evaluates the objective function at perturbed design vectors.
-     * 
-     * @param z Design vector.
-     * @param epsilon Perturbation size for finite differences.
-     * @param dFdz Output: approximated gradient vector.
+     * @brief Computes the gradient of the objective function using central finite differences.
+     *
+     * This method estimates the gradient \( \nabla F(\mathbf{z}) \) by solving the forward
+     * problem at perturbed parameter values and applying a symmetric (central) finite difference.
+     *
+     * @param z      Parameter vector \( \mathbf{z} \in \mathbb{R}^n \).
+     * @param eps    Finite difference step size \( \varepsilon > 0 \).
+     * @param tauR   Solver tolerance for the primal problem.
+     * @param dFdz   Output gradient vector. If computing a full gradient, this will be of size `z.n_elem`.
+     *               If computing a directional derivative, this will be a scalar (size 1).
+     * @param p      (Optional) Pointer to a direction vector \( \mathbf{p} \in \mathbb{R}^n \).
+     *               If provided, the method computes the directional derivative \( \nabla F(\mathbf{z})^\top \mathbf{p} \)
+     *               and stores it in `dFdz(0)`. If null, the full gradient is computed component-wise.
      */
-    void computeFiniteDifferenceGradient(const arma::vec& z, double epsilon, double tauR,
-                                                 arma::vec& dFdz);
-};
+    void computeFiniteDifferenceGradient(const arma::vec& z,
+                                        double eps,
+                                        double tauR,
+                                        arma::vec& dFdz,
+                                        const arma::vec* p = nullptr);
+    };
 
 #endif // SIMULATOR_HPP

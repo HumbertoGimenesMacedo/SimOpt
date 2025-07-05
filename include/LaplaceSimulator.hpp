@@ -63,21 +63,6 @@ public:
      */
     arma::vec analyticalSolution(const arma::mat& samples) const;
 
-    void blockThomasSolver(
-    const arma::mat& T,
-    const arma::mat& B,
-    const arma::vec& d,    // length = M*n
-    arma::vec& u           // will become length = (M+2)*n
-);
-
-
-    void blockThomasOnce(
-    const arma::mat& T,
-    const arma::mat& B,
-    const arma::vec& d,   // length = M*n
-    arma::vec& u          // will become length = (M+2)*n
-);
-
     void adjoint(const arma::mat& u, arma::vec& dFdz);
 
     /**
@@ -117,6 +102,17 @@ public:
      */
     void evaluateGradient(const arma::vec& z, double tauPsi,
                           arma::vec& dFdz, double& adjointResidual) override;
+    
+    /**
+     * @brief Sets the adjoint method used by the simulator (DIRECT or ITERATIVE).
+     * 
+     * This allows changing the adjoint strategy after construction, without 
+     * needing to recreate the simulator object.
+     *
+     * @param method The adjoint method to use.
+     */
+    void setAdjointMethod(AdjointMethod method);
+                          
 
     /**
      * @brief Set the domain length \f$L\f$.

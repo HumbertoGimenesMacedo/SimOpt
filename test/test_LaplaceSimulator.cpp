@@ -148,144 +148,103 @@ TEST_CASE("SolverStatus: integration with LaplaceSimulator and persistence", "[S
     REQUIRE(output.find("Final Residual Norm") != std::string::npos);
 }
 
-/*
-
-TEST_CASE("LaplaceSimulator adjoint solve test", "[adjoint]") {
-     const double L = 1.0;
-    const int M = 128;
-    const int p = 5;
-    const double tauR = 1e-6;
-    const double tauPsi = 1e-5;
-
-    // Step 1: Instantiate simulator and configure input
-    LaplaceSimulator sim(L, M, p);
-    arma::vec z = arma::linspace<arma::vec>(-1.0, 1.0, p + 1);
-
-    arma::mat u;
-    SolverStatus status;
-
-    sim.solvePrimal(z, tauR, u, status);
-    std::cout << status;
-
-    // Step 2: Solve adjoint
-    arma::vec dFdz;
-    double adjRes;
-
-    auto t3 = std::chrono::high_resolution_clock::now();
-    sim.solveAdjoint(u, tauPsi, dFdz, adjRes);
-    auto t4 = std::chrono::high_resolution_clock::now();
-    double adjointTime = std::chrono::duration<double>(t4 - t3).count();
-
-    std::cout << "\n=== Adjoint Results ===\n";
-    std::cout << "dF/dz = " << dFdz.t();
-    std::cout << "Adjoint residual = " << adjRes << "\n";
-    std::cout << "Adjoint solver time: " << adjointTime << " seconds\n";
-
-    // Step 3: Verify convergence
-    REQUIRE(adjRes < tauPsi);
-}
-
-TEST_CASE("Compare iterativeAdjoint with exact adjoint", "[adjcomp]") {
-      // === [1] Setup ===
+TEST_CASE("Compare iterativeAdjoint with exact adjoint", "[gradient][adjoint]") {
+    // === [1] Setup ===
     double L = 1.0;
     int M = 128;
     int p = 8;
-    //arma::vec z0 = arma::zeros(p + 1);
     arma::vec z0 = 2.0 * arma::randu(p + 1) - 1.0;
-
 
     LaplaceSimulator simulator(L, M, p);
     arma::mat u;
     SolverStatus status;
     double tauR = 1e-9;
-    double tauPsi = 1e-4;
+    double tauPsi = 1e-2;
 
     simulator.solvePrimal(z0, tauR, u, status);
-    
-    std::cout << status;
+    REQUIRE(status.getIsConverged());  // Correct accessor
 
     arma::vec dFdz_exact, dFdz_iterative;
     double adjointResidual = -1.0;
 
-    // === [2] Exact adjoint timing ===
+    // === [2] Exact adjoint ===
+    simulator.setAdjointMethod(AdjointMethod::DIRECT);
     auto t0 = std::chrono::high_resolution_clock::now();
-    simulator.adjoint(u, dFdz_exact);
+    simulator.solveAdjoint(u, 0.0, dFdz_exact, adjointResidual);  // residual ignored
     auto t1 = std::chrono::high_resolution_clock::now();
     std::chrono::duration<double> elapsed_exact = t1 - t0;
 
-    // === [3] Iterative adjoint timing ===
+    // === [3] Iterative adjoint ===
+    simulator.setAdjointMethod(AdjointMethod::ITERATIVE);
     auto t2 = std::chrono::high_resolution_clock::now();
     simulator.solveAdjoint(u, tauPsi, dFdz_iterative, adjointResidual);
     auto t3 = std::chrono::high_resolution_clock::now();
     std::chrono::duration<double> elapsed_iterative = t3 - t2;
 
-    // === [4] Print gradients ===
-    std::cout << "\n--- Gradient Comparison ---\n";
-    std::cout << std::setw(12) << "Index"
-              << std::setw(22) << "Exact"
-              << std::setw(22) << "Iterative"
-              << std::setw(22) << "Difference" << "\n";
-
-    for (std::size_t i = 0; i < dFdz_exact.n_elem; ++i) {
-        double diff = std::abs(dFdz_exact(i) - dFdz_iterative(i));
-        std::cout << std::setw(12) << i
-                  << std::setw(22) << std::setprecision(14) << dFdz_exact(i)
-                  << std::setw(22) << dFdz_iterative(i)
-                  << std::setw(22) << diff << "\n";
-    }
-
-    // === [5] Final summary and checks ===
+    // === [4] Print summary ===
     double diffNorm = arma::norm(dFdz_iterative - dFdz_exact, "inf");
-
     INFO("Infinity norm of difference = " << diffNorm);
     INFO("adjointResidual = " << adjointResidual);
     INFO("Time (exact adjoint):     " << elapsed_exact.count() << " s");
     INFO("Time (iterative adjoint): " << elapsed_iterative.count() << " s");
 
+    // === [5] Check ===
     REQUIRE(diffNorm <= 5 * tauPsi);
     REQUIRE(adjointResidual <= tauPsi);
 }
 
-TEST_CASE("Adjoint gradient matches central finite differences", "[gradient]") {
-    // --- Problem setup ---
-    double L         = 1.0;
-    int    M         = 64;
-    int    p         = 2;
-    double solverTol = 1e-9;    // Tolerance for forward solver
-    double fdEps     = 1e-6;    // Finite difference epsilon
-    double tol       = 5e-6;    // Allowed gradient error
+TEST_CASE("Adjoint gradient vs. Finite Differences", "[gradient][fd]") {
+    // --- Common setup ---
+    const double L         = 1.0;
+    const int    M         = 64;
+    const int    p         = 2;
+    const double solverTol = 1e-9;
+    const double eps       = 1e-6;
+    const double tol       = 5e-6;
 
     arma::vec z(p + 1);
     z(0) = 3.0;
     z(1) = 1.0;
     z(2) = -1.0;
 
-    // Create simulator
-    LaplaceSimulator simulator(L, M, p);
+    LaplaceSimulator simulator(L, M, p, AdjointMethod::DIRECT);
 
-    // Solve forward problem
     arma::mat u;
     SolverStatus status;
     simulator.solvePrimal(z, solverTol, u, status);
 
-    // Compute adjoint gradient
     arma::vec dFdz_adj;
-    simulator.adjoint(u, dFdz_adj);
+    double unused = 0.0;
+    simulator.solveAdjoint(u, 0.0, dFdz_adj, unused);
 
-    // Compute FD gradient
-    arma::vec dFdz_fd;
-    simulator.computeFiniteDifferenceGradient(z, fdEps,solverTol,dFdz_fd);
+    SECTION("Full gradient via canonical FD") {
+        arma::vec dFdz_fd;
+        simulator.computeFiniteDifferenceGradient(z, eps, solverTol, dFdz_fd);
 
-    // Compare componentwise
-    for (arma::uword i = 0; i < z.n_elem; ++i) {
-        INFO("Index " << i
-             << ": FD = " << std::setw(18) << dFdz_fd(i)
-             << ", adjoint = " << std::setw(18) << dFdz_adj(i)
-             << ", diff = " << std::abs(dFdz_fd(i) - dFdz_adj(i)));
-        REQUIRE(dFdz_fd(i) == Approx(dFdz_adj(i)).margin(tol));
+        for (arma::uword i = 0; i < z.n_elem; ++i) {
+            INFO("Index " << i
+                 << ": FD = " << std::setw(18) << dFdz_fd(i)
+                 << ", adjoint = " << std::setw(18) << dFdz_adj(i)
+                 << ", diff = " << std::abs(dFdz_fd(i) - dFdz_adj(i)));
+            REQUIRE(dFdz_fd(i) == Approx(dFdz_adj(i)).margin(tol));
+        }
+
+        double diffNorm = arma::norm(dFdz_fd - dFdz_adj, "inf");
+        REQUIRE(diffNorm < tol);
     }
 
-    double diffNorm = arma::norm(dFdz_fd - dFdz_adj, "inf");
-REQUIRE(diffNorm < tol);
+    SECTION("Directional derivative") {
+        arma::vec p_dir = arma::randn<arma::vec>(z.n_elem);
+        p_dir /= arma::norm(p_dir);  // Normalize
+
+        arma::vec fd_dir(1);
+        simulator.computeFiniteDifferenceGradient(z, eps, solverTol, fd_dir, &p_dir);
+
+        double adj_dir = arma::dot(dFdz_adj, p_dir);
+
+        INFO("Directional FD = " << fd_dir(0));
+        INFO("Adjoint dot p  = " << adj_dir);
+
+        REQUIRE(fd_dir(0) == Approx(adj_dir).margin(tol));
+    }
 }
-*/

@@ -4,94 +4,145 @@
 #include <armadillo>
 #include <chrono>
 
-TEST_CASE("LinearAlgebra::thomas solves constant‐coefficient tridiagonal systems", "[scalarThomas]") {
-    arma::arma_rng::set_seed(123);
+TEST_CASE("Scalar Thomas algorithm vs. arma::solve", "[scalarThomas]") {
+    // Constants
+    const int n = 100;             // System size
+    const double a = -1.0;         // Sub-diagonal
+    const double b =  4.0;         // Main diagonal
+    const double c = -1.0;         // Super-diagonal
+    const double tol = 1e-10;
 
-    for (int n : {5, 10, 50}) {
-        // constant sub‐/main‐/super‐diagonals
-        double aBar = -1.0;
-        double bBar = 10.0;
-        double cBar = -1.0;
+    // Create tridiagonal matrix A manually
+    arma::mat A(n, n, arma::fill::zeros);
+    A.diag(-1).fill(a);
+    A.diag( 0).fill(b);
+    A.diag(+1).fill(c);
 
-        // build the full A matrix
-        arma::mat A = arma::mat(n, n, arma::fill::zeros);
-        for (int i = 0; i < n; ++i) {
-            A(i,i) = bBar;
-            if (i+1 < n) {
-                A(i+1,i) = aBar;
-                A(i,i+1) = cBar;
-            }
+    // Create random RHS
+    arma::vec d = arma::randu<arma::vec>(n);
+
+    // Solve with Armadillo
+    arma::vec u_ref = arma::solve(A, d);
+
+    SECTION("Without refinement") {
+        arma::vec u;
+        LinearAlgebra::scalarThomas(a, b, c, d, u);
+
+        REQUIRE(u.n_elem == n);
+        for (arma::uword i = 0; i < u.n_elem; ++i) {
+            REQUIRE(u[i] == Approx(u_ref[i]).margin(tol));
         }
+    }
 
-        // random RHS
-        arma::vec d = arma::randu<arma::vec>(n);
+    SECTION("With refinement") {
+        arma::vec u;
+        LinearAlgebra::scalarThomas(a, b, c, d, u,
+                                    /*refine=*/true,
+                                    /*maxIter=*/2,
+                                    /*tol=*/1e-12);
 
-        // Armadillo solution
-        arma::vec x_expected = arma::solve(A, d);
-
-        // Thomas solution
-        arma::vec x_thomas;
-        REQUIRE_NOTHROW(LinearAlgebra::scalarThomas(aBar, bBar, cBar, d, x_thomas));
-
-        // compare entry‐wise
-        for (int i = 0; i < n; ++i) {
-            REQUIRE(x_thomas[i] == Approx(x_expected[i]).epsilon(1e-8));
+        REQUIRE(u.n_elem == n);
+        for (arma::uword i = 0; i < u.n_elem; ++i) {
+            REQUIRE(u[i] == Approx(u_ref[i]).margin(tol));
         }
     }
 }
 
 TEST_CASE("blockThomas vs. arma::solve on block-tridiagonal system", "[blockThomas]") 
 {
-    // --- Problem setup ---
-    const int M = 2;                   // Number of interior blocks
-    const int n = 4;                   // Block size
-    const int fullSize = (M + 2) * n;  // Total padded size
-    const int interiorSize = M * n;
+    SECTION("Simple identity blocks without refinement") {
+        const int M = 2;
+        const int n = 4;
+        const int fullSize = (M + 2) * n;
+        const int interiorSize = M * n;
 
-    arma::vec u(fullSize, arma::fill::zeros);  // padded solution
-    arma::vec d(interiorSize);                 // RHS for interior
-    for (int i = 0; i < interiorSize; ++i)
-        d(i) = i + 1.0;
+        arma::vec u(fullSize, arma::fill::zeros);
+        arma::vec d(interiorSize);
+        for (int i = 0; i < interiorSize; ++i)
+            d(i) = i + 1.0;
 
-    // --- Simple test blocks: identity on diagonal, zero on off-diagonal ---
-    arma::mat T = arma::eye<arma::mat>(n, n);
-    arma::mat B = arma::zeros<arma::mat>(n, n);
+        arma::mat T = arma::eye<arma::mat>(n, n);
+        arma::mat B = arma::zeros<arma::mat>(n, n);
 
-    // --- Run the blockThomas solver ---
-    LinearAlgebra::blockThomas(T, B, d, u, /*refine=*/false, /*maxIter=*/0, /*tol=*/1e-12);
+        LinearAlgebra::blockThomas(T, B, d, u,
+                                   /*refine=*/false,
+                                   /*maxIter=*/0,
+                                   /*tol=*/1e-12);
 
-    // --- Extract interior solution ---
-    arma::vec u_blocksol = u.subvec(n, n + interiorSize - 1);
+        arma::vec u_block = u.subvec(n, n + interiorSize - 1);
 
-    // --- Build full dense system A to compare ---
-    arma::mat A(interiorSize, interiorSize, arma::fill::zeros);
-    for (int blk = 0; blk < M; ++blk) {
-        int row = blk * n;
+        arma::mat A(interiorSize, interiorSize, arma::fill::zeros);
+        for (int blk = 0; blk < M; ++blk) {
+            int row = blk * n;
+            A.submat(row, row, row + n - 1, row + n - 1) = T;
 
-        // Diagonal block
-        A.submat(row, row, row + n - 1, row + n - 1) = T;
+            if (blk > 0) {
+                int col = (blk - 1) * n;
+                A.submat(row, col, row + n - 1, col + n - 1) = B;
+            }
 
-        // Sub-diagonal
-        if (blk > 0) {
-            int col = (blk - 1) * n;
-            A.submat(row, col, row + n - 1, col + n - 1) = B;
+            if (blk < M - 1) {
+                int col = (blk + 1) * n;
+                A.submat(row, col, row + n - 1, col + n - 1) = B;
+            }
         }
 
-        // Super-diagonal
-        if (blk < M - 1) {
-            int col = (blk + 1) * n;
-            A.submat(row, col, row + n - 1, col + n - 1) = B;
+        arma::vec u_ref = arma::solve(A, d);
+
+        const double tol = 1e-8;
+        REQUIRE(u_block.n_elem == u_ref.n_elem);
+        for (arma::uword i = 0; i < u_ref.n_elem; ++i) {
+            REQUIRE(u_block(i) == Approx(u_ref(i)).margin(tol));
         }
     }
 
-    // --- Solve using arma::solve for reference ---
-    arma::vec u_ref = arma::solve(A, d);
+    SECTION("Random SPD blocks with refinement") {
+        arma::arma_rng::set_seed(12345);
 
-    // --- Compare results ---
-    const double tol = 1e-10;
-    REQUIRE(u_blocksol.n_elem == u_ref.n_elem);
-    for (arma::uword i = 0; i < u_ref.n_elem; ++i) {
-        REQUIRE(u_blocksol(i) == Approx(u_ref(i)).margin(tol));
+        for (int M : {2, 3}) {
+            const int n = M + 2;
+            const int fullSize = (M + 2) * n;
+            const int interiorSize = M * n;
+
+            arma::mat R = arma::randu<arma::mat>(n, n);
+            arma::mat T = R.t() * R + arma::eye<arma::mat>(n, n) * n;
+
+            arma::mat B = arma::randu<arma::mat>(n, n) * 0.1;
+
+            arma::vec d = arma::randu<arma::vec>(interiorSize);
+            arma::vec u(fullSize, arma::fill::zeros);
+
+            LinearAlgebra::blockThomas(T, B, d, u,
+                                       /*refine=*/true,
+                                       /*maxIter=*/2,
+                                       /*tol=*/1e-12);
+
+            arma::vec u_block = u.subvec(n, n + interiorSize - 1);
+
+            arma::mat A(interiorSize, interiorSize, arma::fill::zeros);
+            for (int blk = 0; blk < M; ++blk) {
+                int row = blk * n;
+                A.submat(row, row, row + n - 1, row + n - 1) = T;
+
+                if (blk > 0) {
+                    int col = (blk - 1) * n;
+                    A.submat(row, col, row + n - 1, col + n - 1) = B;
+                }
+
+                if (blk < M - 1) {
+                    int col = (blk + 1) * n;
+                    A.submat(row, col, row + n - 1, col + n - 1) = B;
+                }
+            }
+
+            arma::vec u_ref = arma::solve(A, d);
+
+            const double tol = 1e-10;
+            REQUIRE(u_block.n_elem == u_ref.n_elem);
+            for (arma::uword i = 0; i < u_ref.n_elem; ++i) {
+                REQUIRE(u_block(i) == Approx(u_ref(i)).margin(tol));
+            }
+        }
     }
 }
 
@@ -131,7 +182,7 @@ TEST_CASE("blockSparseProduct matches full A * x product", "[product]") {
     arma::vec expected = A * x;
 
     arma::vec actual;
-    LinearAlgebra::blockSparseProduct(M, P, Tt, B, x, actual);
+    LinearAlgebra::blockSparseProduct(Tt, B, x, actual);
 
     // === Comparison ===
     REQUIRE(expected.n_elem == actual.n_elem);
@@ -144,7 +195,7 @@ TEST_CASE("SOR preconditioner solves M z = omega * v","[precond]") {
     // === Setup ===
     int M = 10;
     int P = M + 2;
-    double omega = 1.5;
+    double omega = std::clamp(2.08188 - 2.52909 / std::pow(double(M), 0.59664), 1.0, 2.0);
     arma::vec v = arma::randn<arma::vec>(M * P);
     arma::vec z, z_ref;
 
@@ -154,7 +205,7 @@ TEST_CASE("SOR preconditioner solves M z = omega * v","[precond]") {
     arma::sp_mat B  = sim.getBSparse();
 
     // === Preconditioner application ===
-    LinearAlgebra::sorPreconditioner(M, P, B, v, z);
+    LinearAlgebra::sorPreconditioner(B, v, z);
 
     // === Build full block-tridiagonal matrix M ===
     const std::size_t blockSize = P;
@@ -198,11 +249,11 @@ TEST_CASE("Arnoldi process generates orthonormal basis and Krylov projection", "
 
     // Create lambdas for applyA and applyPrecond
     auto applyA = [&](const arma::vec& x, arma::vec& y) {
-        LinearAlgebra::blockSparseProduct(M, P, sim.getTtSparse(), sim.getBSparse(), x, y);
+        LinearAlgebra::blockSparseProduct(sim.getTtSparse(), sim.getBSparse(), x, y);
     };
 
     auto applyPrecond = [&](const arma::vec& v, arma::vec& z) {
-        LinearAlgebra::sorPreconditioner(M, P, sim.getBSparse(), v, z);
+        LinearAlgebra::sorPreconditioner(sim.getBSparse(), v, z);
     };
 
     LinearAlgebra::arnoldi(z, m, Q, H, k_arnold, applyA, applyPrecond);

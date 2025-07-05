@@ -11,24 +11,60 @@ class LinearAlgebra {
 public:
 
     /**
-     * @brief Solve a constant‐coefficient tridiagonal system via the Thomas algorithm.
+     * @brief Solve a tridiagonal system with constant coefficients using the Thomas algorithm.
      *
-     * Solves  
-     * \f[ a\,u_{i-1} + b\,u_i + c\,u_{i+1} = d_i,\quad i=0,\dots,n-1, \f]  
-     * for \f$\{u_i\}\f$, assuming scalar sub‐, main‐, and super‐diagonal entries.
+     * The system has the form:
+     * \f[
+     * a \cdot x_{i-1} + b \cdot x_i + c \cdot x_{i+1} = d_i \quad \text{for } i = 0, \dots, n-1
+     * \f]
+     * with boundary assumptions:
+     * - \( x_{-1} = 0 \)
+     * - \( x_n = 0 \)
      *
-     * @param aBar Sub‐diagonal constant \f$a\f$.
-     * @param bBar Main‐diagonal constant \f$b\f$ (must be non‐zero).
-     * @param cBar Super‐diagonal constant \f$c\f$.
-     * @param dBar Right‐hand side vector of length \f$n\f$.
-     * @param u    Output solution vector of length \f$n\f$.
-     * @throws std::invalid_argument if \f$bBar==0\f$ or sizes mismatch.
+     * This function uses the Thomas algorithm (a specialized Gaussian elimination) for constant diagonals.
+     *
+     * @param a Sub-diagonal value (same for all rows).
+     * @param b Main diagonal value (same for all rows).
+     * @param c Super-diagonal value (same for all rows).
+     * @param d Right-hand side vector (length n).
+     * @param u Output: solution vector (length n).
      */
-    static void scalarThomas(double aBar,
-                       double bBar,
-                       double cBar,
-                       const arma::vec& dBar,
-                       arma::vec& u);
+    static void scalarThomas(double a, double b, double c,
+                                 const arma::vec& d, arma::vec& u);
+    
+    /**
+     * @brief Solve a tridiagonal system with constant coefficients using the Thomas algorithm, with refinement.
+     *
+     * This overload includes residual-based iterative refinement to improve solution accuracy.
+     *
+     * @param a Sub-diagonal value (same for all rows).
+     * @param b Main diagonal value (same for all rows).
+     * @param c Super-diagonal value (same for all rows).
+     * @param d Right-hand side vector (length n).
+     * @param u Output: solution vector (length n).
+     * @param refine Whether to perform iterative refinement.
+     * @param maxIter Maximum number of refinement steps.
+     * @param tol Tolerance for early stopping based on residual norm.
+     */
+    static void scalarThomas(double a, double b, double c,
+                             const arma::vec& d, arma::vec& u,
+                             bool refine, int maxIter = 2, double tol = 1e-12);
+    
+    /**
+     * @brief Compute residual vector r = d - A·u for scalar tridiagonal systems.
+     *
+     * Assumes A has constant coefficients (a, b, c) and boundary conditions \( u_{-1} = u_n = 0 \).
+     *
+     * @param a Sub-diagonal coefficient.
+     * @param b Main diagonal coefficient.
+     * @param c Super-diagonal coefficient.
+     * @param d Right-hand side vector.
+     * @param u Current solution vector.
+     * @param r Output residual vector.
+     */
+    static void computeResidualScalar(double a, double b, double c,
+                                      const arma::vec& d, const arma::vec& u,
+                                      arma::vec& r);
     
     /**
      * @brief Compute the residual vector \f$ \mathbf{r} = \mathbf{d} - A \mathbf{u} \f$,
@@ -99,46 +135,50 @@ public:
                             );
     
     /**
-     * @brief Performs a block sparse matrix-vector product y = Ax where A has a block-tridiagonal structure  
-     *        with Tt as the main block matrix and B the off-diagonal matrix.
-     * The output vector y is updated in-place as:
-     *   y_i = Tt * x_i
-     *       + B * x_{i-1} (if i > 0)
-     *       + B * x_{i+1} (if i < M-1)
+     * @brief Computes the block-sparse matrix-vector product y = A * x,
+     *        where A is a block-tridiagonal matrix implicitly defined by
+     *        repeated diagonal block Tt and off-diagonal block B.
      *
-     * @param M Number of blocks.
-     * @param P Block size (number of rows/cols per block).
-     * @param Tt Main block matrix (size PxP).
-     * @param B Off-diagonal block matrix (size PxP).
-     * @param x Input vector (size M*P).
-     * @param y Output vector (size M*P).
-     * @param zeroY If true, initializes y to zeros before accumulation.
+     * The system has M interior blocks of size P×P. Vector x is assumed to be
+     * of size M×P, and the output y will also be of size M×P.
+     *
+     * This function infers the block size P from Tt, and the number of blocks M
+     * from x.n_elem / P.
+     *
+     * @param Tt     Sparse main diagonal block (P×P)
+     * @param B      Sparse off-diagonal block (P×P)
+     * @param x      Input vector of size M×P (flattened)
+     * @param y      Output vector of size M×P (flattened), will be overwritten
+     * @param zeroY  If true, clears y before writing the result
      */
-    static void blockSparseProduct(int M, int P,
-                                         const arma::sp_mat& Tt,
-                                         const arma::sp_mat& B,
-                                         const arma::vec& x,
-                                         arma::vec& y,
-                                         bool zeroY = true);
+    static void blockSparseProduct(const arma::sp_mat& Tt,
+                                const arma::sp_mat& B,
+                                const arma::vec& x,
+                                arma::vec& y,
+                                bool zeroY = true);
 
     /**
      * @brief Applies a block SOR (Successive Over-Relaxation) preconditioner.
      *
-     * Solves for \( \mathbf{z} = \mathbf{M}^{-1} \mathbf{v} \), where \( \mathbf{M} \)
-     * approximates the block-tridiagonal system matrix in the Laplace problem.
-     * Each block is a 1D Laplacian solved efficiently using the Thomas algorithm.
+     * Solves approximately \( \mathbf{z} = \mathbf{M}^{-1} \mathbf{v} \), where \( \mathbf{M} \)
+     * is a block lower-triangular approximation of a block-tridiagonal matrix from the discretized
+     * Laplace problem. Each block corresponds to a 1D Laplacian, and the internal part is solved
+     * using the Thomas algorithm.
      *
-     * @param M Number of blocks (grid in x-direction)
-     * @param P Block size (grid in y-direction, including boundaries)
-     * @param B Sparse off-diagonal block coupling matrix
-     * @param v Input vector (right-hand side), of size M * P
-     * @param z Output vector (solution approximation), same size as v
+     * The method assumes the system is divided into \( M \) blocks of size \( P \), with
+     * \( P = \texttt{B.n_rows} \) and \( M = \texttt{v.n_elem} / P \). 
+     * 
+     * @param[in]  B  Sparse off-diagonal block matrix of size \( P \times P \)
+     *                (typically corresponds to the coupling between neighboring blocks).
+     * @param[in]  v  Input right-hand side vector of size \( M \cdot P \).
+     * @param[out] z  Output vector of size \( M \cdot P \). Overwritten with the result.
+     *
+     * @note The relaxation factor \( \omega \) is computed empirically as:
+     *       \f$ \omega = \mathrm{clamp}\left(2.08188 - \frac{2.52909}{M^{0.59664}}, 1.0, 2.0\right) \f$
      */
-    static void sorPreconditioner(int M, int P,
-                                const arma::sp_mat& B,
+    static void sorPreconditioner(const arma::sp_mat& B,
                                 const arma::vec& v,
                                 arma::vec& z);
-
 
      /**
      * @brief Performs Arnoldi iteration with left preconditioning to generate an orthonormal basis of the Krylov subspace.
@@ -178,14 +218,11 @@ public:
      * @param maxRestart     Maximum number of GMRES restarts.
      * @param x              Output solution vector (will be modified).
      * @param finalResidual  Output value of final true residual norm.
-     * @param M              Number of blocks (grid points along one direction).
-     * @param P              Block size (typically M + 2).
      * @param Tt             Sparse matrix on block diagonal.
      * @param B              Sparse matrix on block sub-diagonal.
      */
     static void gmres(const arma::vec& b, double tol, int m, int maxRestart,
                     arma::vec& x, double& finalResidual,
-                    int M, int P,
                     const arma::sp_mat& Tt,
                     const arma::sp_mat& B);
 
