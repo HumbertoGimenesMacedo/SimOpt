@@ -226,6 +226,12 @@ public:
                     const arma::sp_mat& Tt,
                     const arma::sp_mat& B);
 
+    static void arnoldi(const arma::vec& z, int m,
+                            arma::mat& Q, arma::mat& H, int& k_arnold,
+                            const std::function<void(const arma::vec&, arma::vec&)>& applyA,
+                            const std::function<void(const arma::vec&, arma::vec&)>& applyPrecond,
+                            double tol, double& projectedResidualOut);
+
 };
 
 #endif // LINEARALGEBRA_HPP

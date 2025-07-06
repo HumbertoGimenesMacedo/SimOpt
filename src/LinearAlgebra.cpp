@@ -3,7 +3,8 @@
 #include <cassert>
 #include <stdexcept>
 #include <cmath>
-#include <omp.h>
+#include <deque>
+
 
 void LinearAlgebra::scalarThomas(double a, double b, double c,
                                  const arma::vec& d, arma::vec& u)
@@ -411,4 +412,123 @@ void LinearAlgebra::gmres(const arma::vec& b, double tol, int m, int maxRestart,
     }
 
     finalResidual = trueResidual;
+}
+
+/*
+void LinearAlgebra::gmres(const arma::vec& b, double tol, int m, int maxRestart,
+                          arma::vec& x, double& finalResidual,
+                          const arma::sp_mat& Tt,
+                          const arma::sp_mat& B) {
+    const int n = b.n_elem;
+    x.zeros(n);  // Initial guess x₀ = 0
+
+    arma::vec r = b;  // Initial residual r₀ = b - A*x₀ = b
+    double trueResidual = arma::norm(r);
+    int iter = 0;
+
+    int default_m = m;             // Preserve original restart value
+    int extraCyclesUsed = 0;
+    const int maxExtraCycles = 5;
+
+    while (trueResidual > tol && iter < maxRestart + maxExtraCycles) {
+        // === Apply preconditioner z = M⁻¹ r ===
+        arma::vec z;
+        LinearAlgebra::sorPreconditioner(B, r, z);
+
+        // === Arnoldi process ===
+        arma::mat Q, H;
+        int kArnold = 0;
+
+        LinearAlgebra::arnoldi(z, m, Q, H, kArnold,
+            [&](const arma::vec& x_, arma::vec& y_) {
+                LinearAlgebra::blockSparseProduct(Tt, B, x_, y_);
+            },
+            [&](const arma::vec& v_, arma::vec& z_) {
+                LinearAlgebra::sorPreconditioner(B, v_, z_);
+            });
+
+        // === Solve least-squares problem ||beta * e1 - H y|| ===
+        arma::vec baux = arma::zeros(kArnold + 1);
+        baux(0) = arma::norm(z);
+
+        arma::vec y;
+        arma::solve(y, H, baux);  // Efficient least-squares via QR
+
+        // === Update solution ===
+        x += Q.cols(0, kArnold - 1) * y;
+
+        // === Recompute residual ===
+        arma::vec Ax;
+        LinearAlgebra::blockSparseProduct(Tt, B, x, Ax);
+        r = b - Ax;
+        trueResidual = arma::norm(r);
+
+        // === Check projected residual from LS solve ===
+        double projectedResidual = arma::norm(baux.subvec(kArnold, kArnold));
+        ++iter;
+
+        // === Final refinement strategy ===
+        if (projectedResidual < tol && trueResidual > tol && extraCyclesUsed < maxExtraCycles) {
+            m = 1;  // Use shorter cycle for refinement
+            ++extraCyclesUsed;
+            continue;
+        }
+
+        // Reset to default restart if we used short cycles
+        m = default_m;
+    }
+
+    finalResidual = trueResidual;
+}*/
+
+
+
+void solveHessenbergLSQR(const arma::mat& H, double beta,
+                                        arma::vec& y, double& gamma) {
+    int m = H.n_cols;
+    arma::vec baux = arma::zeros(m + 1);
+    baux(0) = beta;
+
+    arma::mat Qaux = H;
+
+    // === Apply Givens rotations to reduce H to upper triangular ===
+    for (int i = 0; i < m; ++i) {
+        double a = Qaux(i, i);
+        double b = Qaux(i + 1, i);
+        double denom = std::hypot(a, b);
+        if (denom < 1e-14) continue;
+
+        double c = a / denom;
+        double s = b / denom;
+
+        // Rotate rows i and i+1 of Qaux
+        arma::rowvec Qi   = Qaux.row(i);
+        arma::rowvec Qip1 = Qaux.row(i + 1);
+        Qaux.row(i)       =  c * Qi + s * Qip1;
+        Qaux.row(i + 1)   = -s * Qi + c * Qip1;
+
+        // Apply same rotation to baux
+        double bi    = baux(i);
+        double bip1  = baux(i + 1);
+        baux(i)      =  c * bi + s * bip1;
+        baux(i + 1)  = -s * bi + c * bip1;
+    }
+
+    gamma = baux(m);  // Final value (||residual|| after LSQR)
+    baux = baux.subvec(0, m - 1);
+    Qaux = Qaux.rows(0, m - 1);  // Now Qaux is upper triangular (R)
+
+    // === Back-substitution to solve R y = baux ===
+    y = arma::zeros(m);
+    for (int j = m - 1; j >= 0; --j) {
+        double sum = 0.0;
+        if (j < m - 1) {
+            sum = arma::dot(Qaux.row(j).subvec(j + 1, m - 1), y.subvec(j + 1, m - 1));
+        }
+        if (std::abs(Qaux(j, j)) < 1e-14) {
+            y(j) = 0.0;
+        } else {
+            y(j) = (baux(j) - sum) / Qaux(j, j);
+        }
+    }
 }

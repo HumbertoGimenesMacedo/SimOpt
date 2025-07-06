@@ -3,6 +3,8 @@
 #include "LaplaceSimulator.hpp"
 #include <armadillo>
 #include <chrono>
+#include <petscksp.h>
+
 
 TEST_CASE("Scalar Thomas algorithm vs. arma::solve", "[scalarThomas]") {
     // Constants
@@ -278,4 +280,152 @@ TEST_CASE("Arnoldi process generates orthonormal basis and Krylov projection", "
     arma::mat QH = Q * H;
     double arnoldiError = arma::norm(MAQ - QH);
     REQUIRE(arnoldiError < 1e-10);
+}
+
+struct Context {
+    const arma::sp_mat* Tt;
+    const arma::sp_mat* B;
+};
+
+PetscErrorCode matMult_BlockSparse(Mat A, Vec x, Vec y) {
+    Context* ctx;
+    PetscFunctionBeginUser;
+
+    PetscCall(MatShellGetContext(A, &ctx));
+
+    PetscInt n;
+    PetscCall(VecGetSize(x, &n));
+    arma::vec x_arma(n);
+
+    std::vector<PetscInt> indices(n);
+    std::iota(indices.begin(), indices.end(), 0);
+    PetscCall(VecGetValues(x, n, indices.data(), x_arma.memptr()));
+
+    arma::vec y_arma;
+    LinearAlgebra::blockSparseProduct(*ctx->Tt, *ctx->B, x_arma, y_arma);
+
+    for (int i = 0; i < y_arma.n_elem; ++i) {
+        PetscCall(VecSetValue(y, i, y_arma(i), INSERT_VALUES));
+    }
+    PetscCall(VecAssemblyBegin(y));
+    PetscCall(VecAssemblyEnd(y));
+
+    PetscFunctionReturn(0);
+}
+
+PetscErrorCode pcApply_SOR(PC pc, Vec x, Vec y) {
+    Context* ctx;
+    PetscFunctionBeginUser;
+
+    PetscCall(PCShellGetContext(pc, &ctx));
+
+    PetscInt n;
+    PetscCall(VecGetSize(x, &n));
+    arma::vec x_arma(n);
+    std::vector<PetscInt> indices(n);
+    std::iota(indices.begin(), indices.end(), 0);
+    PetscCall(VecGetValues(x, n, indices.data(), x_arma.memptr()));
+
+    arma::vec y_arma;
+    LinearAlgebra::sorPreconditioner(*ctx->B, x_arma, y_arma);
+
+    for (int i = 0; i < y_arma.n_elem; ++i) {
+        PetscCall(VecSetValue(y, i, y_arma(i), INSERT_VALUES));
+    }
+    PetscCall(VecAssemblyBegin(y));
+    PetscCall(VecAssemblyEnd(y));
+
+    PetscFunctionReturn(0);
+}
+
+TEST_CASE("Compare custom GMRES with PETSc GMRES", "[gmres][petsc][linear]") {
+    double L = 1.0;
+    int M = 32;
+    int p = 2;
+    double tol = 1e-3;
+    int restart = 4;
+    int maxIter = 10000;
+
+    LaplaceSimulator simulator(L, M, p);
+    const arma::sp_mat& Tt = simulator.getTtSparse();
+    const arma::sp_mat& B  = simulator.getBSparse();
+
+    int n = static_cast<int>(Tt.n_rows * M);
+    arma::vec b = arma::randu<arma::vec>(n);
+
+    // === Solve using custom GMRES ===
+    arma::vec x_custom;
+    double residual_custom = 0.0;
+
+    auto t1 = std::chrono::high_resolution_clock::now();
+    LinearAlgebra::gmres(b, tol, restart, maxIter, x_custom, residual_custom, Tt, B);
+    auto t2 = std::chrono::high_resolution_clock::now();
+    double time_custom = std::chrono::duration<double>(t2 - t1).count();
+
+    // === Solve using PETSc GMRES ===
+    PetscInitialize(NULL, NULL, NULL, NULL);
+
+    Context ctx{&Tt, &B};
+    Mat A_shell;
+    MatCreateShell(PETSC_COMM_SELF, n, n, n, n, &ctx, &A_shell);
+    MatShellSetOperation(A_shell, MATOP_MULT, (void (*)(void))matMult_BlockSparse);
+
+    Vec x_petsc, b_petsc;
+    VecCreateSeq(PETSC_COMM_SELF, n, &x_petsc);
+    VecCreateSeq(PETSC_COMM_SELF, n, &b_petsc);
+    for (int i = 0; i < n; ++i) {
+        VecSetValue(b_petsc, i, b(i), INSERT_VALUES);
+    }
+    VecAssemblyBegin(b_petsc);
+    VecAssemblyEnd(b_petsc);
+
+    KSP ksp;
+    KSPCreate(PETSC_COMM_SELF, &ksp);
+    KSPSetOperators(ksp, A_shell, A_shell);
+    KSPSetType(ksp, KSPGMRES);
+    KSPSetTolerances(ksp, 0.0, tol, PETSC_DEFAULT, maxIter);
+    KSPGMRESSetRestart(ksp, restart);
+    KSPSetFromOptions(ksp);
+
+    // === SOR Preconditioner ===
+    PC pc;
+    KSPGetPC(ksp, &pc);
+    PCSetType(pc, PCSHELL);
+    PCShellSetContext(pc, &ctx);
+    PCShellSetApply(pc, pcApply_SOR);
+
+    auto t3 = std::chrono::high_resolution_clock::now();
+    KSPSolve(ksp, b_petsc, x_petsc);
+    auto t4 = std::chrono::high_resolution_clock::now();
+    double time_petsc = std::chrono::duration<double>(t4 - t3).count();
+
+    int its;
+    KSPGetIterationNumber(ksp, &its);
+
+    PetscReal finalResidualNorm;
+    KSPGetResidualNorm(ksp, &finalResidualNorm);
+
+    arma::vec x_petsc_arma(n);
+    for (int i = 0; i < n; ++i) {
+        PetscScalar val;
+        VecGetValues(x_petsc, 1, &i, &val);
+        x_petsc_arma(i) = val;
+    }
+
+    double diff = arma::norm(x_custom - x_petsc_arma, "inf");
+
+    std::cout << "[GMRES Comparison]" << std::endl;
+    std::cout << "Custom GMRES time: " << time_custom << " s" << std::endl;
+    std::cout << "PETSc GMRES time:  " << time_petsc << " s, iterations: " << its << std::endl;
+    std::cout << "Max difference:    " << diff << std::endl;
+    std::cout << "PETSc final residual: " << finalResidualNorm << std::endl;
+    std::cout << "Custom final residual: " << residual_custom << std::endl;
+
+    REQUIRE(diff < tol);
+
+    VecDestroy(&x_petsc);
+    VecDestroy(&b_petsc);
+    KSPDestroy(&ksp);
+    MatDestroy(&A_shell);
+    PetscFinalize();
 }
