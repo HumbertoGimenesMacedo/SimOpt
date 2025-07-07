@@ -364,6 +364,7 @@ void LinearAlgebra::arnoldi(const arma::vec& z, int m,
     k_arnold = m;
 }
 
+/*
 void LinearAlgebra::gmres(const arma::vec& b, double tol, int m, int maxRestart,
                           arma::vec& x, double& finalResidual,
                           const arma::sp_mat& Tt,
@@ -413,29 +414,61 @@ void LinearAlgebra::gmres(const arma::vec& b, double tol, int m, int maxRestart,
 
     finalResidual = trueResidual;
 }
+*/
 
-/*
-void LinearAlgebra::gmres(const arma::vec& b, double tol, int m, int maxRestart,
+
+void LinearAlgebra::gmres(const arma::vec& b, double tol, int dummy_m, int maxRestart,
                           arma::vec& x, double& finalResidual,
                           const arma::sp_mat& Tt,
                           const arma::sp_mat& B) {
     const int n = b.n_elem;
-    x.zeros(n);  // Initial guess x₀ = 0
 
-    arma::vec r = b;  // Initial residual r₀ = b - A*x₀ = b
+    // === Infer M from the size of Tt ===
+    int M = Tt.n_rows - 2;
+
+    // === m ∈ [1, 5], depends on both M and tol, but force m = 1 if M <= 2 ===
+    const int min_m = 1;
+    const int max_m = 5;
+/*
+     if (M == 2) {
+        x = 100000 * arma::randn(n);
+    } else if (M == 3) {
+        x = 10000 * arma::randn(n);
+    } else {
+        //x = 1000 * arma::randn(n);
+        x.zeros(n);
+    }*/
+   x.zeros(n);
+
+    int m;
+    if (M <= 16) {
+        m = 1;
+    } else {
+        // Tuned parameters for use with max_m = 5
+        double base      = 0.2;
+        double weightM   = 0.05 * M;
+        double weightTol = 0.6 * std::sqrt(-std::log10(tol));
+
+        m = std::round(std::clamp(base + weightM + weightTol,
+                                  static_cast<double>(min_m),
+                                  static_cast<double>(max_m)));
+       //x.zeros(n);
+       // x = 1000*arma::randn(n);
+    }
+
+    // === Initial residual ===
+    arma::vec Ax;
+    LinearAlgebra::blockSparseProduct(Tt, B, x, Ax);
+    arma::vec r = b - Ax;
     double trueResidual = arma::norm(r);
+
     int iter = 0;
+    double prevResidual = trueResidual;
 
-    int default_m = m;             // Preserve original restart value
-    int extraCyclesUsed = 0;
-    const int maxExtraCycles = 5;
-
-    while (trueResidual > tol && iter < maxRestart + maxExtraCycles) {
-        // === Apply preconditioner z = M⁻¹ r ===
+    while (trueResidual > tol && iter < maxRestart) {
         arma::vec z;
         LinearAlgebra::sorPreconditioner(B, r, z);
 
-        // === Arnoldi process ===
         arma::mat Q, H;
         int kArnold = 0;
 
@@ -447,39 +480,41 @@ void LinearAlgebra::gmres(const arma::vec& b, double tol, int m, int maxRestart,
                 LinearAlgebra::sorPreconditioner(B, v_, z_);
             });
 
-        // === Solve least-squares problem ||beta * e1 - H y|| ===
         arma::vec baux = arma::zeros(kArnold + 1);
         baux(0) = arma::norm(z);
 
         arma::vec y;
-        arma::solve(y, H, baux);  // Efficient least-squares via QR
+        arma::solve(y, H, baux);
 
-        // === Update solution ===
         x += Q.cols(0, kArnold - 1) * y;
 
-        // === Recompute residual ===
-        arma::vec Ax;
         LinearAlgebra::blockSparseProduct(Tt, B, x, Ax);
         r = b - Ax;
         trueResidual = arma::norm(r);
-
-        // === Check projected residual from LS solve ===
-        double projectedResidual = arma::norm(baux.subvec(kArnold, kArnold));
         ++iter;
 
-        // === Final refinement strategy ===
-        if (projectedResidual < tol && trueResidual > tol && extraCyclesUsed < maxExtraCycles) {
-            m = 1;  // Use shorter cycle for refinement
-            ++extraCyclesUsed;
-            continue;
-        }
+        // === Compute residual drop ratio ===
+        double drop = prevResidual / trueResidual;
 
-        // Reset to default restart if we used short cycles
-        m = default_m;
+        // === Adaptive tuning of m (skip if M <= 2 to preserve m = 1) ===
+        if (M > 16) {
+            double looseness      = 1.0 + 4.0 / m;
+            double aggressiveness = 1.0 + 0.2 * m;
+            int deltaM = std::max(1, static_cast<int>(std::round(0.4 * m)));
+
+            if (drop < looseness && m + deltaM <= max_m) {
+                m += deltaM;
+            } else if (drop > aggressiveness && m - deltaM >= min_m) {
+                m -= deltaM;
+            }
+       }
+
+        prevResidual = trueResidual;
     }
 
     finalResidual = trueResidual;
-}*/
+}
+
 
 
 

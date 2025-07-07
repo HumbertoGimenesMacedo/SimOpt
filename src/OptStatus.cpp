@@ -139,7 +139,7 @@ void OptStatus::saveToCsv(const std::filesystem::path& filepath) const {
 
 std::string OptStatus::toString() const {
     std::ostringstream oss;
-    oss << std::fixed << std::setprecision(6);
+    oss << std::scientific << std::setprecision(6);
 
     oss << "========== Optimization Summary ==========\n";
     oss << "Algorithm          : " << algorithmTypeToString(getAlgorithmType()) << "\n";
@@ -157,6 +157,7 @@ std::string OptStatus::toString() const {
 
     return oss.str();
 }
+
 
 std::ostream& operator<<(std::ostream& os, const OptStatus& status) {
     os << status.toString();

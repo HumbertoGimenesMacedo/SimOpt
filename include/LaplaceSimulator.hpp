@@ -147,6 +147,24 @@ public:
         const arma::sp_mat& getBSparse() const { return B_sparse_; }
     #endif
 
+    /**
+     * @brief Get the dimension of the design variable \f$z\f$.
+     * 
+     * This corresponds to \f$p + 1\f$, where \f$p\f$ is the polynomial degree
+     * used in the boundary condition representation.
+     * 
+     * @return int The number of design variables.
+     */
+    int getDesignDim() const override;
+
+    /**
+     * @brief Get the number of interior grid points \f$M\f$.
+     * 
+     * This is the spatial discretization resolution used in the simulation.
+     * 
+     * @return int The number of interior points (excluding boundaries).
+     */
+    int getGridSize() const override;
 private:
     // === Problem Setup ===
     double L_; ///< Domain length
@@ -200,7 +218,7 @@ private:
     /// Absolute cap on ADI iterations before giving up.
     static constexpr int    MAX_SOLVER_ITERATIONS = 1000000;
 
-    int gmresRestart = 10;
+    int gmresRestart = 4;
     int gmresMaxIter = 500;
 
     int nInterior_;

@@ -27,27 +27,56 @@ enum class StepSizeStrategy {
  *        Throws exceptions for invalid inputs. Should be configured before the optimization loop.
  */
 class OptSettings {
+    friend class InexactBFGSOptimizer;
     public:
         /**
-         * @brief Default constructor. Initializes with default tolerances and a placeholder design vector.
+         * @brief Default constructor.
+         * 
+         * Initializes the optimization settings with:
+         * - z₀ = [0.0]
+         * - tauPsiInit = 5.865e-02
+         * - tauRInit = 1.825e-03
+         * - step strategy = Fixed
+         * - step size t = 1e-2
+         * - maxIters = 1,000,000
+         * - gradTol = 1e-6
+         * - maxTime = 1e6 seconds
          */
         OptSettings();
 
         /**
-         * @brief Constructor with only the design vector, using default tolerances and strategy.
+         * @brief Constructor with only the initial design vector.
+         * 
+         * Initializes default tolerances and settings, same as default constructor,
+         * but replaces the default z₀.
+         * 
          * @param z0 Initial guess for design variables.
          */
         explicit OptSettings(const arma::vec& z0);
 
         /**
-         * @brief Full constructor with all parameters.
+         * @brief Constructor with initial design and step size.
+         * 
+         * Uses default tolerances and settings, and assigns custom step size.
+         * 
          * @param z0 Initial guess for design variables.
-         * @param tauPsiInit Initial simulation tolerance.
-         * @param tauRInit Initial adjoint tolerance.
-         * @param strategy Step size strategy.
-         * @param maxIters Max number of iterations.
-         * @param gradTol Gradient norm stopping tolerance.
-         * @param maxTime Max allowed optimization wall time (in seconds).
+         * @param tInit Initial step size (must be positive and finite).
+         */
+        OptSettings(const arma::vec& z0, double tInit);
+
+        /**
+         * @brief Full constructor with all tunable optimization parameters.
+         * 
+         * Allows complete configuration of all optimization-related settings.
+         * 
+         * @param z0        Initial guess for design variables.
+         * @param tauPsiInit Initial tolerance for simulation (primal solve).
+         * @param tauRInit   Initial tolerance for adjoint solve.
+         * @param strategy   Strategy for updating the step size.
+         * @param maxIters   Maximum number of iterations.
+         * @param gradTol    Gradient norm convergence threshold.
+         * @param maxTime    Maximum wall time in seconds.
+         * @param tInit      Initial step size (must be positive and finite).
          */
         OptSettings(const arma::vec& z0,
                     double tauPsiInit,
@@ -55,7 +84,14 @@ class OptSettings {
                     StepSizeStrategy strategy,
                     int maxIters,
                     double gradTol,
-                    double maxTime);
+                    double maxTime,
+                    double tInit);
+        /**
+         * @brief Compute step size at iteration k based on strategy.
+         * @param k Current iteration (starting at 0).
+         * @return Step size for iteration k.
+         */
+        double computeStepSize(int k) const;
 
         // === Setters ===
 
@@ -151,6 +187,19 @@ class OptSettings {
          */
         double getMaxTime() const;
 
+        /**
+         * @brief Set the initial step size.
+         * @param t Initial step size (> 0).
+         * @throw std::invalid_argument if t ≤ 0.
+         */
+        void setStepSize(double t);
+
+        /**
+         * @brief Get the initial step size.
+         * @return The initial value t₀.
+         */
+        double getStepSize() const;
+
         // === JSON I/O ===
 
         /**
@@ -188,17 +237,22 @@ class OptSettings {
         static StepSizeStrategy stringToStepStrategy(const std::string& name);
 
         /**
-         * @brief Prints a formatted summary of the optimization settings to std::cout.
-         */
-        void print() const;
-
-        /**
          * @brief Equality comparison operator for OptSettings.
          * 
          * @param other The other OptSettings to compare with.
          * @return true if all fields match, false otherwise.
          */
         bool operator==(const OptSettings& other) const;
+
+        /**
+         * @brief Stream insertion operator for printing OptSettings.
+         * 
+         * @param os Output stream to write to.
+         * @param settings OptSettings instance to print.
+         * @return std::ostream& The updated output stream.
+         */
+        friend std::ostream& operator<<(std::ostream& os, const OptSettings& settings);
+
 
         /**
          * @brief Print a formatted summary of the optimization settings.
@@ -225,6 +279,8 @@ class OptSettings {
         int maxIters_;                    ///< Maximum number of optimization iterations
         double gradTol_;                  ///< Gradient norm threshold for convergence
         double maxTime_;                  ///< Maximum allowed optimization time (seconds)
+
+        double tInit_; ///< Initial step size (used as-is or scaled in diminishing mode)     
 };
 
 #endif // OPT_SETTINGS_HPP

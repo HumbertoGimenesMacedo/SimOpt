@@ -22,6 +22,7 @@
  * solver usage metrics, and experiment metadata. It supports serialization to JSON and CSV.
  */
 class OptStatus {
+        friend class InexactBFGSOptimizer;
 public:
     /** @brief Enum to represent the algorithm type used in optimization. */
     enum class AlgorithmType {

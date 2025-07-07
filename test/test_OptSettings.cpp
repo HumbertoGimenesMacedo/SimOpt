@@ -50,7 +50,7 @@ TEST_CASE("OptSettings: toString outputs formatted info") {
 
 TEST_CASE("OptSettings: Save and Load JSON") {
     arma::vec z0 = {4.0, 5.0, 6.0};
-    OptSettings original(z0, 0.05, 0.001, StepSizeStrategy::Diminishing, 5000, 1e-5, 2000.0);
+    OptSettings original(z0, 0.05, 0.001, StepSizeStrategy::Diminishing, 5000, 1e-5, 2000.0, 1e-2);
 
     std::filesystem::path filepath = "temp_opt_settings.json";
     original.saveToJson(filepath);

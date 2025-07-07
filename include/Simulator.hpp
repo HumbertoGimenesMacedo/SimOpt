@@ -96,6 +96,15 @@ public:
                                         double tauR,
                                         arma::vec& dFdz,
                                         const arma::vec* p = nullptr);
-    };
 
+    /**
+     * @brief Returns the number of design variables (dimension of z).
+    */
+    virtual int getDesignDim() const = 0;
+
+    /**
+     * @brief Returns the number of interior grid points (M).
+     */
+    virtual int getGridSize() const = 0;
+};
 #endif // SIMULATOR_HPP

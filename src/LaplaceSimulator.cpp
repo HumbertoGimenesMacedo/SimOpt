@@ -236,7 +236,7 @@ void LaplaceSimulator::solvePrimal(const arma::vec& z,
      // === [0] Debug assertions for input sanity ===
     assert(z.is_finite() &&
            "solvePrimal: z contains NaN or Inf");
-    assert(tol > 0.0 && std::isfinite(tol) &&
+    assert(tol < 0.0 || !std::isfinite(tol) &&
            "solvePrimal: tol must be > 0 and finite");
     assert(static_cast<int>(z.n_elem) == p_ + 1 &&
            "solvePrimal: z.size() must equal p_+1");
@@ -490,4 +490,12 @@ void LaplaceSimulator::setPolynomialDegree(int p) {
         throw std::invalid_argument("Polynomial degree p must be non-negative.");
     }
     p_ = p;
+}
+
+int LaplaceSimulator::getDesignDim() const {
+    return p_ + 1;
+}
+
+int LaplaceSimulator::getGridSize() const {
+    return M_;
 }

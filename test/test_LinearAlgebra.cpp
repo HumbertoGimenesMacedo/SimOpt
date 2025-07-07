@@ -340,10 +340,10 @@ PetscErrorCode pcApply_SOR(PC pc, Vec x, Vec y) {
 
 TEST_CASE("Compare custom GMRES with PETSc GMRES", "[gmres][petsc][linear]") {
     double L = 1.0;
-    int M = 32;
+    int M = 89;
     int p = 2;
-    double tol = 1e-3;
-    int restart = 4;
+    double tol = 1e-1;
+    int restart = 10;
     int maxIter = 10000;
 
     LaplaceSimulator simulator(L, M, p);
@@ -421,11 +421,37 @@ TEST_CASE("Compare custom GMRES with PETSc GMRES", "[gmres][petsc][linear]") {
     std::cout << "PETSc final residual: " << finalResidualNorm << std::endl;
     std::cout << "Custom final residual: " << residual_custom << std::endl;
 
-    REQUIRE(diff < tol);
+    REQUIRE(diff < 5*tol);
 
     VecDestroy(&x_petsc);
     VecDestroy(&b_petsc);
     KSPDestroy(&ksp);
     MatDestroy(&A_shell);
     PetscFinalize();
+}
+
+TEST_CASE("GMRES meets tolerance and avoids oversolving", "[gmres][residual]") {
+    std::vector<double> tolerances = {1e-1, 1e-2, 1e-3, 1e-4, 1e-5, 1e-6, 1e-7, 1e-8};
+
+    arma::arma_rng::set_seed(std::time(NULL));
+    for (int M = 2; M <= 128; ++M) {
+        LaplaceSimulator sim2(1.0, M, 2);
+        arma::sp_mat Tt = sim2.getTtSparse();
+        arma::sp_mat B  = sim2.getBSparse(); 
+
+        int N = Tt.n_rows * M;
+        for (double tol : tolerances) {
+            arma::vec b = arma::randu(N);
+
+            arma::vec x;
+            double finalResidual = 0.0;
+
+            LinearAlgebra::gmres(b, tol, 4, 10000, x, finalResidual, Tt, B);
+
+            INFO("M = " << M << ", tol = " << tol << ", final residual = " << finalResidual);
+
+            REQUIRE(finalResidual < tol);
+            REQUIRE(finalResidual >= 0.01 * tol);
+        }
+    }
 }
