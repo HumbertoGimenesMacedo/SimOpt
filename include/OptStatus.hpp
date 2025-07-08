@@ -23,6 +23,7 @@
  */
 class OptStatus {
         friend class InexactBFGSOptimizer;
+        friend class HistoryLogger;
 public:
     /** @brief Enum to represent the algorithm type used in optimization. */
     enum class AlgorithmType {
@@ -72,7 +73,7 @@ public:
      * @return A human-readable string containing final results, convergence status, 
      *         and key performance metrics.
      */
-    std::string toString() const;
+     std::string toString(bool singleLine = true) const;
 
     /**
      * @brief Stream insertion operator for printing optimization status.
@@ -288,7 +289,7 @@ private:
     // === [7] Optional Flags and Utilities ====================================
     // ==========================================================================
 
-    bool isHistoryEnabled = true;         ///< Toggle for tracking history
+    bool isHistoryEnabled = false;         ///< Toggle for tracking history
 };
 
 #endif // OPTSTATUS_HPP

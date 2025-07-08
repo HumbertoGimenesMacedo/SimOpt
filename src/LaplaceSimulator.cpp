@@ -242,10 +242,10 @@ void LaplaceSimulator::solvePrimal(const arma::vec& z,
            "solvePrimal: z.size() must equal p_+1");
 
     // === [1] Trivial boundary condition ===
-#ifdef HISTORY
-    std::vector<double> resHist;
-    resHist.reserve(LaplaceSimulator::MAX_SOLVER_ITERATIONS + 1);
-#endif
+//#ifdef HISTORY
+ //   std::vector<double> resHist;
+  //  resHist.reserve(LaplaceSimulator::MAX_SOLVER_ITERATIONS + 1);
+//#endif
     if (arma::norm(z, 2) < 1e-14) {
         u.zeros(P_, P_);
         status.setStopReason(SolverStatus::StopReason::Converged);
@@ -268,7 +268,6 @@ void LaplaceSimulator::solvePrimal(const arma::vec& z,
     int n = 0;
     int stagnationCount = 0;
     double residualNorm = 0.0;
-    double initialResidual = 0.0;
     double bestResidual = std::numeric_limits<double>::infinity();
     arma::vec solution(M_);
 
@@ -286,10 +285,9 @@ void LaplaceSimulator::solvePrimal(const arma::vec& z,
         ) * invHSquared_;
 
         residualNorm = arma::norm(lPhi_, "fro");
-#ifdef HISTORY
-        resHist.push_back(residualNorm);
-#endif
-        if (n == 0) initialResidual = residualNorm;
+//#ifdef HISTORY
+ //       resHist.push_back(residualNorm);
+//#endif
 
         // === [3a] Divergence check ===
         if (!std::isfinite(residualNorm) || residualNorm > 1e20) {
@@ -372,10 +370,10 @@ void LaplaceSimulator::solvePrimal(const arma::vec& z,
     }
 
     // === [4] Finalize ===
-#ifdef HISTORY
-    resHist.shrink_to_fit();
-    status.setResidualHistory(resHist);
-#endif
+//#ifdef HISTORY
+ //   resHist.shrink_to_fit();
+  //  status.setResidualHistory(resHist);
+//#endif
     u = phi_;
     double elapsed = std::chrono::duration<double>(
         std::chrono::steady_clock::now() - t0
@@ -386,7 +384,7 @@ void LaplaceSimulator::solvePrimal(const arma::vec& z,
     status.setSolveTime(elapsed);
 }
 
-void LaplaceSimulator::evaluateObjective(const arma::mat& u, const arma::vec& z, double& f) const {
+void LaplaceSimulator::evaluateObjective(const arma::mat& u, [[maybe_unused]] const arma::vec& z, double& f) const {
     // Compute elementwise error only at selected points
     arma::mat diff = (u % selected_) - Z_;
 
@@ -452,16 +450,32 @@ void LaplaceSimulator::solveAdjoint(const arma::mat& u, double tauPsi,
 }
 
 void LaplaceSimulator::evaluateGradient(const arma::vec& z, double tauPsi,
-                                        arma::vec& dFdz, double& adjRes) {
-    // TODO: actual implementation
+                                        arma::vec& dFdz, double& adjRes)
+{
+    // Resize gradient vector to match design dimension
+    dFdz.set_size(getDesignDim());
+
+    // Allocate primal solution `u` with boundary padding
+    int M = getGridSize();
+    arma::mat u(M + 2, M + 2, arma::fill::zeros);
+
+    // Status object for primal solve
+    SolverStatus primalStatus;
+
+    // === Step 1: Solve primal PDE at current z ===
+    solvePrimal(z, /*tol=*/1e-9, u, primalStatus);
+
+    // === Step 2: Solve adjoint system using result u ===
+    solveAdjoint(u, tauPsi, dFdz, adjRes);
 }
 
-void LaplaceSimulator::setAdjointMethod(AdjointMethod method) {
 
+void LaplaceSimulator::setAdjointMethod(AdjointMethod method) {
     if (method == AdjointMethod::DIRECT) {
         adjointSolverFunc = [this](const arma::mat& u, double /*tauPsi*/,
-                                   arma::vec& dFdz, double& /*residual*/) {
+                                   arma::vec& dFdz, double& residual) {
             this->solveAdjointDirect(u, dFdz);
+            residual = -1.0;  // Sentinel value indicating residual is not used
         };
     } else {
         adjointSolverFunc = [this](const arma::mat& u, double tauPsi,

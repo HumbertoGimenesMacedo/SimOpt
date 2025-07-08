@@ -207,7 +207,6 @@ std::string OptSettings::toString() const {
     oss << YELLOW << std::setw(22) << "Gradient tol: "    << RESET << std::scientific << std::setprecision(3) << gradTol_ << "\n";
     oss << YELLOW << std::setw(22) << "Max time (s): "    << RESET << std::scientific << std::setprecision(3) << maxTime_ << "\n";
     oss << CYAN << "=============================" << RESET << "\n";
-     z0_.print("z0 = ");
 
     return oss.str();
 }

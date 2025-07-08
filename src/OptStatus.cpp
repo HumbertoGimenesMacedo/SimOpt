@@ -137,23 +137,38 @@ void OptStatus::saveToCsv(const std::filesystem::path& filepath) const {
     }
 }
 
-std::string OptStatus::toString() const {
+std::string OptStatus::toString(bool singleLine) const {
     std::ostringstream oss;
     oss << std::scientific << std::setprecision(6);
 
-    oss << "========== Optimization Summary ==========\n";
-    oss << "Algorithm          : " << algorithmTypeToString(getAlgorithmType()) << "\n";
-    oss << "Stop Reason        : " << stopReasonToString(getOptStopReason()) << "\n";
-    oss << "Converged          : " << (getIsOptConverged() ? "Yes" : "No") << "\n";
-    oss << "Iterations         : " << getOptIterations() << "\n";
-    oss << "Time (s)           : " << getOptTime() << "\n";
-    oss << "Objective Value    : " << getOptValue() << "\n";
-    oss << "Gradient Norm      : " << getOptGradNorm() << "\n";
-    oss << "Residual Norm      : " << getFinalResidualNorm() << "\n";
-    oss << "Adjoint Residual   : " << getFinalAdjointResidual() << "\n";
-    oss << "Solver Calls       : " << getNumSolverCalls() << "\n";
-    oss << "Adjoint Calls      : " << getNumAdjointCalls() << "\n";
-    oss << "==========================================";
+    if (singleLine) {
+        oss << std::left
+            << "Algorithm: "        << std::setw(12) << algorithmTypeToString(getAlgorithmType())   << " | "
+            << "Stop: "             << std::setw(12) << stopReasonToString(getOptStopReason())       << " | "
+            << "Conv: "             << std::setw(3)  << (getIsOptConverged() ? "Yes" : "No")          << " | "
+            << "Iters: "            << std::setw(4)  << getOptIterations()                            << " | "
+            << "Time(s): "          << std::setw(10) << getOptTime()                                  << " | "
+            << "Obj: "              << std::setw(12) << getOptValue()                                 << " | "
+            << "GradNorm: "         << std::setw(12) << getOptGradNorm()                              << " | "
+            << "ResNorm: "          << std::setw(12) << getFinalResidualNorm()                        << " | "
+            << "AdjRes: "           << std::setw(12) << getFinalAdjointResidual()                     << " | "
+            << "Solves: "           << std::setw(4)  << getNumSolverCalls()                           << " | "
+            << "Adjoints: "         << getNumAdjointCalls();
+    } else {
+        oss << "========== Optimization Summary ==========\n";
+        oss << "Algorithm          : " << algorithmTypeToString(getAlgorithmType()) << "\n";
+        oss << "Stop Reason        : " << stopReasonToString(getOptStopReason()) << "\n";
+        oss << "Converged          : " << (getIsOptConverged() ? "Yes" : "No") << "\n";
+        oss << "Iterations         : " << getOptIterations() << "\n";
+        oss << "Time (s)           : " << getOptTime() << "\n";
+        oss << "Objective Value    : " << getOptValue() << "\n";
+        oss << "Gradient Norm      : " << getOptGradNorm() << "\n";
+        oss << "Residual Norm      : " << getFinalResidualNorm() << "\n";
+        oss << "Adjoint Residual   : " << getFinalAdjointResidual() << "\n";
+        oss << "Solver Calls       : " << getNumSolverCalls() << "\n";
+        oss << "Adjoint Calls      : " << getNumAdjointCalls() << "\n";
+        oss << "==========================================";
+    }
 
     return oss.str();
 }

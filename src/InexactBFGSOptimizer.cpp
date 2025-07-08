@@ -15,7 +15,6 @@ InexactBFGSOptimizer::InexactBFGSOptimizer(Simulator& simulator, const OptSettin
 void InexactBFGSOptimizer::optimize(OptStatus& status) {
     using Clock = std::chrono::steady_clock;
 
-    // === [1] Initialization ===
     arma::vec z = settings_.z0_;
     arma::vec zPrev = z;
 
@@ -45,10 +44,10 @@ void InexactBFGSOptimizer::optimize(OptStatus& status) {
     status.numAdjointCalls = 0;
     auto globalStartTime = Clock::now();
 
-    LOG_HISTORY_INIT(settings_.maxIters, status);
+    HistoryLogger logger(status, settings_.maxIters_);
 
     while (true) {
-        LOG_HISTORY_START_TIMER;
+        logger.startTimer();
 
         int solverCallsThisIter = 0;
         int adjointCallsThisIter = 0;
@@ -74,7 +73,6 @@ void InexactBFGSOptimizer::optimize(OptStatus& status) {
 
             do {
                 simulator_.solveAdjoint(uBar, tauPsi, gradBar, adjointResidual);
-               //  std::cout << "it = " << k <<  "tauR =" << tauR <<  "tauPsi = "  << tauPsi << " adjRes = " << adjointResidual << std::endl;
                 ++adjointCallsThisIter;
                 ++status.numAdjointCalls;
 
@@ -97,44 +95,14 @@ void InexactBFGSOptimizer::optimize(OptStatus& status) {
             }
         } while (solverStatus.getFinalResidualNorm() > std::max(beta, minResidualTol));
 
-        COMPUTE_OBJECTIVE_IF_NEEDED(f, uBar, simulator_.objective);
+        logger.computeObjective(f, uBar, z, simulator_);
+        logger.store(k, f, gradBarNorm, solverCallsThisIter, adjointCallsThisIter);
 
-        LOG_HISTORY_STORE(k, f, gradBarNorm, status, solverCallsThisIter, adjointCallsThisIter);
-        LOG_ITERATION_STATUS(k, f, gradBarNorm, solverCallsThisIter, adjointCallsThisIter);
+        //std::cout << "[it=" << k << "] f = " << f << " | ‖∇f‖ = " << gradBarNorm
+         //         << " | Solver = " << solverCallsThisIter
+          //        << " | Adjoint = " << adjointCallsThisIter << "\n";
 
-        if (!std::isfinite(gradBarNorm)) {
-            status.isOptConverged = false;
-            status.optStopReason = OptStatus::StopReason::Diverged;
-            LOG_HISTORY_TIME(k, iterStart, status);
-            break;
-        }
-
-        if (k > 0 && gradBarNorm > threshold * gradNorm0) {
-            status.isOptConverged = false;
-            status.optStopReason = OptStatus::StopReason::Diverged;
-            LOG_HISTORY_TIME(k, iterStart, status);
-            break;
-        }
-
-        if (gradBarNorm < settings_.gradTol_) {
-            status.isOptConverged = true;
-            status.optStopReason = OptStatus::StopReason::Converged;
-            LOG_HISTORY_TIME(k, iterStart, status);
-            break;
-        }
-
-        if (k >= settings_.maxIters_) {
-            status.isOptConverged = false;
-            status.optStopReason = OptStatus::StopReason::MaxIterations;
-            LOG_HISTORY_TIME(k, iterStart, status);
-            break;
-        }
-
-        double totalElapsed = std::chrono::duration<double>(Clock::now() - globalStartTime).count();
-        if (totalElapsed > settings_.maxTime_) {
-            status.isOptConverged = false;
-            status.optStopReason = OptStatus::StopReason::MaxTime;
-            LOG_HISTORY_TIME(k, iterStart, status);
+        if (checkConvergence(gradBarNorm, gradNorm0, k, threshold, globalStartTime, status, logger)) {
             break;
         }
 
@@ -173,17 +141,11 @@ void InexactBFGSOptimizer::optimize(OptStatus& status) {
                 double dotCheck = arma::dot(gradBar, candidate_p);
                 double pNorm = arma::norm(candidate_p, 2);
 
-                if (pNorm > 1e-12) {
-                    if (-dotCheck >= c1 * gradBarNorm * gradBarNorm) {
-                        p = stepFunc_(k) * candidate_p * gradBarNorm / pNorm;
-                        badCurvatureCount = 0;
-                    } else {
-                        std::cerr << "[Warning] Direction p failed descent check at iter " << k << ".\n";
-                        p = -stepFunc_(k) * gradBar;
-                        ++badCurvatureCount;
-                    }
+                if (pNorm > 1e-12 && -dotCheck >= c1 * gradBarNorm * gradBarNorm) {
+                    p = stepFunc_(k) * candidate_p * gradBarNorm / pNorm;
+                    badCurvatureCount = 0;
                 } else {
-                    std::cerr << "[Warning] ||p|| near zero — falling back to gradient descent.\n";
+                    std::cerr << "[Warning] Direction p failed descent check at iter " << k << ".\n";
                     p = -stepFunc_(k) * gradBar;
                     ++badCurvatureCount;
                 }
@@ -209,27 +171,18 @@ void InexactBFGSOptimizer::optimize(OptStatus& status) {
         z += p;
         ++k;
 
-        LOG_HISTORY_TIME(k, iterStart, status);
+        logger.storeTime(k);
     }
 
-    LOG_HISTORY_TRIM(k, status);
+    logger.trim(k);
 
     status.optVector = z;
     status.optIterations = k + 1;
     status.optTime = std::chrono::duration<double>(Clock::now() - globalStartTime).count();
     status.optGradNorm = gradBarNorm;
     status.algorithmType = OptStatus::AlgorithmType::InexactBFGS;
-
-#ifdef HISTORY_ENABLED
-    status.optValue = status.fitnessHistory.at(k);
-#else
     simulator_.evaluateObjective(uBar, z, f);
     status.optValue = f;
-#endif
-
     status.finalResidualNorm = solverStatus.getFinalResidualNorm();
     status.finalAdjointResidual = adjointResidual;
-
-    LOG_FINAL_RESULT(status);
 }
-

@@ -417,7 +417,7 @@ void LinearAlgebra::gmres(const arma::vec& b, double tol, int m, int maxRestart,
 */
 
 
-void LinearAlgebra::gmres(const arma::vec& b, double tol, int dummy_m, int maxRestart,
+void LinearAlgebra::gmres(const arma::vec& b, double tol, [[maybe_unused]] int dummy_m, int maxRestart,
                           arma::vec& x, double& finalResidual,
                           const arma::sp_mat& Tt,
                           const arma::sp_mat& B) {
