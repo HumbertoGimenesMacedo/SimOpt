@@ -17,4 +17,20 @@ SimulationBasedOptimizer::SimulationBasedOptimizer(Simulator& simulator,
     } else {
         throw std::invalid_argument("Unknown step size strategy.");
     }
+
+    // Default decay for primal solver tolerance loglog, log
+    primalToleranceDecay  = DecayFunctions::logLogDecay(1e5);
+    // Default decay for adjoint solver tolerance
+    adjointToleranceDecay = DecayFunctions::logDecay(1.0);
+
+    const int M = simulator.getGridSize();  // Assumed to exist
+    const int N = (M + 2) * (M + 2);
+
+    maxSolverCallsPerIter_  = std::clamp(N / 100, 10, 100);
+    maxAdjointCallsPerIter_ = std::clamp(N / 100, 10, 100);
+
+      // Default decay for primal solver tolerance loglog, log
+   // primalToleranceDecay  = DecayFunctions::exponentialDecay();
+    // Default decay for adjoint solver tolerance
+   // adjointToleranceDecay = DecayFunctions::exponentialDecay();
 }

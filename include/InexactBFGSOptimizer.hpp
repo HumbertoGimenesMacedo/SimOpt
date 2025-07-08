@@ -31,6 +31,7 @@ private:
     static constexpr double dampingMinFac    = 0.1;    ///< Minimum Powell damping
     static constexpr double dampingMaxFac    = 0.25;   ///< Maximum Powell damping
 
+    
 };
 
 #endif // INEXACT_BFGS_OPTIMIZER_HPP

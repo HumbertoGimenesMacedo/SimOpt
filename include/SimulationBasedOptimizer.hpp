@@ -5,6 +5,7 @@
 #include "OptSettings.hpp"
 #include "OptStatus.hpp"
 #include "HistoryLogger.hpp"
+#include "DecayFunctions.hpp"
 #include <functional>
 #include <memory>
 
@@ -16,6 +17,7 @@
  * over black-box simulators, such as step size control and optimization settings.
  */
 class SimulationBasedOptimizer {
+    //friend class InexactBFGSOptimizer;
 public:
     /**
      * @brief Constructor.
@@ -39,6 +41,12 @@ protected:
     Simulator& simulator_;               ///< Reference to the simulator model.
     OptSettings settings_;               ///< Copy of the optimization settings.
     std::function<double(int)> stepFunc_;///< Step size function lambda.
+
+    std::function<double(int)> primalToleranceDecay;
+    std::function<double(int)> adjointToleranceDecay;
+
+    int maxSolverCallsPerIter_  = 0;
+    int maxAdjointCallsPerIter_ = 0;
 
     /**
      * @brief Check convergence and update status and logger accordingly.
@@ -107,6 +115,77 @@ protected:
 
         return false;
     }
+
+    inline void solveInexactPrimalAndAdjoint(
+        const arma::vec&                z,
+        arma::mat&                      uBar,
+        arma::vec&                      gradBar,
+        double&                         gradBarNorm,
+        SolverStatus&                   solverStatus,
+        int&                            solverCalls,
+        int&                            adjointCalls,
+        int                             k,
+        double                          gradBarNormPrev,
+        double                          toleranceFloor,
+        const OptSettings&             settings,
+        double&                 adjointResidual)
+    {
+        // === [1] Compute decay factors and initial tolerances ===
+        const double primalTolDecay  = primalToleranceDecay(k);
+        const double adjointTolDecay = adjointToleranceDecay(k);
+        const double gradNormScaling = 0.5 * gradBarNormPrev;
+
+        double tauR = (k == 0)
+            ? settings.tauRInit_
+            : std::max(toleranceFloor, std::min(primalTolDecay * gradNormScaling, settings.tauRInit_));
+
+        const double tauRRatio = settings.tauRInit_ / tauR;
+        const int maxSolverCalls = std::clamp(static_cast<int>(maxSolverCallsPerIter_ * tauRRatio),
+                                            maxSolverCallsPerIter_ / 2,
+                                            2 * maxSolverCallsPerIter_);
+
+        // === [2] Initialize residual targets and call counters ===
+        double primalResidualTarget = 0.0;
+        double adjointResidualTarget = 0.0;
+        solverCalls = 0;
+        adjointCalls = 0;
+
+        // === [3] Outer Primal-Adjoint Loop ===
+        do {
+            simulator_.solvePrimal(z, tauR, uBar, solverStatus);
+            ++solverCalls;
+
+            double tauPsi = (k == 0)
+                ? settings.tauPsiInit_
+                : std::max(toleranceFloor, std::min(adjointTolDecay * gradNormScaling, settings.tauPsiInit_));
+
+            const double tauPsiRatio = settings.tauPsiInit_ / tauPsi;
+            const int maxAdjointCalls = std::clamp(static_cast<int>(maxAdjointCallsPerIter_ * tauPsiRatio),
+                                                maxAdjointCallsPerIter_ / 2,
+                                                2 * maxAdjointCallsPerIter_);
+
+            // === [4] Inner Adjoint Loop ===
+            adjointResidual = 0.0;
+            do {
+                simulator_.solveAdjoint(uBar, tauPsi, gradBar, adjointResidual);
+                ++adjointCalls;
+
+             //   std::cout << adjointCalls << std::endl;
+
+                gradBarNorm = arma::norm(gradBar, 2);
+                adjointResidualTarget = std::max(adjointTolDecay * gradBarNorm, toleranceFloor);
+                tauPsi = 0.1 * adjointResidualTarget;
+
+            } while (adjointResidual > adjointResidualTarget && adjointCalls < maxAdjointCalls);
+
+            // === [5] Update tauR for next primal solve ===
+            primalResidualTarget = std::max(primalTolDecay * gradBarNorm, toleranceFloor);
+            tauR = 0.5 * primalResidualTarget;
+
+        } while (solverStatus.getFinalResidualNorm() > primalResidualTarget &&
+                solverCalls < maxSolverCalls);
+    }
+
 };
 
 #endif // SIMULATION_BASED_OPTIMIZER_HPP

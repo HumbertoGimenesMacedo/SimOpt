@@ -28,6 +28,8 @@ enum class StepSizeStrategy {
  */
 class OptSettings {
     friend class InexactBFGSOptimizer;
+    friend class SimulationBasedOptimizer;
+
     public:
         /**
          * @brief Default constructor.

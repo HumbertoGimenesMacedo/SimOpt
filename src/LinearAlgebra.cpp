@@ -265,7 +265,9 @@ void LinearAlgebra::sorPreconditioner(const arma::sp_mat& B,
     const int M = static_cast<int>(v.n_elem / P);
     const std::size_t totalSize = static_cast<std::size_t>(M) * P;
 
-    z.zeros(totalSize);
+    //z.zeros(totalSize);
+    z.set_size(totalSize);  // no zero fill, slightly more efficient
+
 
     // === Precompute omega * B to save multiplications ===
     double omega = std::clamp(2.08188 - 2.52909 / std::pow(double(M), 0.59664), 1.0, 2.0);
@@ -273,10 +275,15 @@ void LinearAlgebra::sorPreconditioner(const arma::sp_mat& B,
 
 
     // Temporary vectors reused each iteration
-    arma::vec rhs(P, arma::fill::zeros);
+   /* arma::vec rhs(P, arma::fill::zeros);
     arma::vec rhs_internal(P - 2, arma::fill::zeros);
     arma::vec z_internal(P - 2, arma::fill::zeros);
-    arma::vec z_block(P, arma::fill::zeros);
+    arma::vec z_block(P, arma::fill::zeros);*/
+
+     arma::vec rhs(P);
+    arma::vec rhs_internal(P - 2);
+    arma::vec z_internal(P - 2);
+    arma::vec z_block(P);
 
     const double* v_ptr = v.memptr();
     double* z_ptr = z.memptr();

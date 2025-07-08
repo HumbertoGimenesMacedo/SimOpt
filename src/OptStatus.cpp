@@ -153,7 +153,8 @@ std::string OptStatus::toString(bool singleLine) const {
             << "ResNorm: "          << std::setw(12) << getFinalResidualNorm()                        << " | "
             << "AdjRes: "           << std::setw(12) << getFinalAdjointResidual()                     << " | "
             << "Solves: "           << std::setw(4)  << getNumSolverCalls()                           << " | "
-            << "Adjoints: "         << getNumAdjointCalls();
+            << "Adjoints: "         << getNumAdjointCalls() 
+            << std::endl;
     } else {
         oss << "========== Optimization Summary ==========\n";
         oss << "Algorithm          : " << algorithmTypeToString(getAlgorithmType()) << "\n";
@@ -168,6 +169,7 @@ std::string OptStatus::toString(bool singleLine) const {
         oss << "Solver Calls       : " << getNumSolverCalls() << "\n";
         oss << "Adjoint Calls      : " << getNumAdjointCalls() << "\n";
         oss << "==========================================";
+        oss << std::endl;
     }
 
     return oss.str();

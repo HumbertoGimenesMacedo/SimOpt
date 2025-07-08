@@ -15,6 +15,154 @@ InexactBFGSOptimizer::InexactBFGSOptimizer(Simulator& simulator, const OptSettin
 void InexactBFGSOptimizer::optimize(OptStatus& status) {
     using Clock = std::chrono::steady_clock;
 
+    // === Initial design vector and previous copy ===
+    arma::vec z     = settings_.z0_;
+    arma::vec zPrev = z;
+
+    // === Primal solution and adjoint gradient ===
+    arma::mat uBar(simulator_.getGridSize() + 2, simulator_.getGridSize() + 2, arma::fill::zeros);
+    arma::vec gradBar(simulator_.getDesignDim(), arma::fill::zeros);
+    arma::vec gradBarPrev(simulator_.getDesignDim(), arma::fill::zeros);
+
+    // === Hessian and identity matrix for BFGS ===
+    arma::mat I = arma::eye<arma::mat>(simulator_.getDesignDim(), simulator_.getDesignDim());
+    arma::mat H = I;
+
+    // === Gradient norms and status tracking ===
+    double gradBarNorm      = 0.0;
+    double gradBarNormPrev  = 0.0;
+    double gradNorm0        = -1.0;
+    double threshold        = 1e2;  // Divergence threshold
+    const double toleranceFloor = 1e-9;
+
+    SolverStatus solverStatus;
+    double adjointResidual = 0.0;
+    double f = 0.0;
+
+    int k = 0;
+    int badCurvatureCount = 0;
+
+    // === Initialize status fields ===
+    status.numSolverCalls  = 0;
+    status.numAdjointCalls = 0;
+
+    // === Logger for iteration history ===
+    HistoryLogger logger(status, settings_.maxIters_);
+    auto globalStartTime = Clock::now();
+
+    // === Optimization Loop ===
+    while (true) {
+        logger.startTimer();
+
+        int solverCallsThisIter  = 0;
+        int adjointCallsThisIter = 0;
+
+        // === Inexact solve of primal and adjoint ===
+        solveInexactPrimalAndAdjoint(z, uBar, gradBar, gradBarNorm, solverStatus,
+                                     solverCallsThisIter, adjointCallsThisIter,
+                                     k, gradBarNormPrev, toleranceFloor,
+                                     settings_, adjointResidual);
+
+        status.numSolverCalls  += solverCallsThisIter;
+        status.numAdjointCalls += adjointCallsThisIter;
+
+        logger.computeObjective(f, uBar, z, simulator_);
+        logger.store(k, f, gradBarNorm, solverCallsThisIter, adjointCallsThisIter);
+
+        if (checkConvergence(gradBarNorm, gradNorm0, k, threshold, globalStartTime, status, logger)) {
+            break;
+        }
+
+        // === Compute BFGS direction ===
+        arma::vec p;
+        if (k == 0) {
+            p = -stepFunc_(k) * gradBar;
+            gradNorm0 = gradBarNorm;
+        } else {
+            arma::vec s = z - zPrev;
+            arma::vec y = gradBar - gradBarPrev;
+
+            double sy   = arma::dot(s, y);
+            double yHy  = arma::dot(y, H * y);
+            double ratio = sy / yHy;
+
+            double fac = dampingMinFac + (dampingMaxFac - dampingMinFac)
+                         * std::pow(1.0 - std::clamp(ratio, 0.0, 1.0), 2.0);
+
+            if (sy < fac * yHy) {
+                double theta = ((1.0 - fac) * yHy) / (yHy - sy);
+                y = theta * y + (1.0 - theta) * H * y;
+                sy = arma::dot(s, y);
+            }
+
+            double epsRel = std::sqrt(std::numeric_limits<double>::epsilon());
+            double curvatureThreshold = epsRel * arma::norm(s) * arma::norm(y);
+
+            if (sy > curvatureThreshold) {
+                double rho = 1.0 / sy;
+                arma::vec Hy = H * y;
+                arma::rowvec st = s.t();
+
+                H += ((sy + arma::dot(y, Hy)) * rho * rho) * (s * st)
+                   - rho * (Hy * st + s * (y.t() * H));
+
+                arma::vec candidate_p = -H * gradBar;
+                double dotCheck = arma::dot(gradBar, candidate_p);
+                double pNorm    = arma::norm(candidate_p, 2);
+
+                if (pNorm > 1e-12 && -dotCheck >= c1 * gradBarNorm * gradBarNorm) {
+                    p = stepFunc_(k) * candidate_p * gradBarNorm / pNorm;
+                    badCurvatureCount = 0;
+                } else {
+                    std::cerr << "[Warning] Direction p failed descent check at iter " << k << ".\n";
+                    p = -stepFunc_(k) * gradBar;
+                    ++badCurvatureCount;
+                }
+            } else {
+                std::cerr << "[Warning] BFGS update skipped at iteration " << k
+                          << " due to small or negative curvature (sy = " << sy << ").\n";
+                ++badCurvatureCount;
+
+                if (badCurvatureCount >= maxBadCurvature) {
+                    std::cerr << "[Info] Regularizing H due to repeated bad curvature.\n";
+                    H = I;
+                    badCurvatureCount = 0;
+                }
+
+                p = -stepFunc_(k) * gradBar;
+            }
+        }
+
+        // === Update iterate and histories ===
+        zPrev = z;
+        gradBarPrev = gradBar;
+        gradBarNormPrev = gradBarNorm;
+
+        z += p;
+
+        logger.storeTime(k);  // Store time for current iteration 
+        ++k;
+    }
+
+    logger.trim(k);  // Retain all iterations [0, ..., k-1]
+
+    // === Final status output ===
+    status.optVector           = z;
+    status.optIterations       = k;
+    status.optTime             = std::chrono::duration<double>(Clock::now() - globalStartTime).count();
+    status.optGradNorm         = gradBarNorm;
+    simulator_.evaluateObjective(uBar, z, f);
+    status.optValue = f;
+    status.finalResidualNorm   = solverStatus.getFinalResidualNorm();
+    status.finalAdjointResidual = adjointResidual;
+    status.algorithmType       = OptStatus::AlgorithmType::InexactBFGS;
+}
+
+
+/*
+void InexactBFGSOptimizer::optimize(OptStatus& status) {
+    using Clock = std::chrono::steady_clock;
+
     arma::vec z = settings_.z0_;
     arma::vec zPrev = z;
 
@@ -33,8 +181,7 @@ void InexactBFGSOptimizer::optimize(OptStatus& status) {
     double threshold = 1e2;
     [[maybe_unused]] double f = 0.0;
 
-    double minResidualTol = 1e-9;
-    double factor = 0.0, factor2 = 0.0;
+    double toleranceFloor = 1e-9;
     double tauR = 0.0, tauPsi = 0.0;
 
     int k = 0;
@@ -42,34 +189,46 @@ void InexactBFGSOptimizer::optimize(OptStatus& status) {
 
     status.numSolverCalls = 0;
     status.numAdjointCalls = 0;
-    auto globalStartTime = Clock::now();
 
     HistoryLogger logger(status, settings_.maxIters_);
 
+    auto globalStartTime = Clock::now();
     while (true) {
         logger.startTimer();
 
         int solverCallsThisIter = 0;
         int adjointCallsThisIter = 0;
-        double alpha = 0.0, beta = 0.0;
 
-        const double logK = std::log(k + 3);
-        factor = 1.0e5 / std::log(logK);
-        factor2 = 1.0 / logK;
-        const double base = 0.5 * gradBarNormPrev;
+        double adjointResidualTarget = 0.0;
+        double primalResidualTarget  = 0.0;
+
+        const double primalTolDecay  = primalToleranceDecay(k);
+        const double adjointTolDecay = adjointToleranceDecay(k);
+        const double gradNormScaling = 0.5 * gradBarNormPrev;
 
         tauR = (k == 0)
             ? settings_.tauRInit_
-            : std::max(minResidualTol, std::min(factor * base, settings_.tauRInit_));
+            : std::max(toleranceFloor, std::min(primalTolDecay * gradNormScaling, settings_.tauRInit_));
 
-        tauPsi = (k == 0)
-            ? settings_.tauPsiInit_
-            : std::max(minResidualTol, std::min(factor2 * base, settings_.tauPsiInit_));
+        const double tauRRatio = settings_.tauRInit_ / tauR;
+        const int maxSolverCalls = std::clamp(static_cast<int>(maxSolverCallsPerIter_ * tauRRatio),
+                                              maxSolverCallsPerIter_ / 2,
+                                              2 * maxSolverCallsPerIter_);
 
         do {
             simulator_.solvePrimal(z, tauR, uBar, solverStatus);
             ++solverCallsThisIter;
             ++status.numSolverCalls;
+
+            // Reinitialize tauPsi because uBar has changed
+            tauPsi = (k == 0)
+                ? settings_.tauPsiInit_
+                : std::max(toleranceFloor, std::min(adjointTolDecay * gradNormScaling, settings_.tauPsiInit_));
+
+            const double tauPsiRatio = settings_.tauPsiInit_ / tauPsi;
+            const int maxAdjointCalls = std::clamp(static_cast<int>(maxAdjointCallsPerIter_ * tauPsiRatio),
+                                                   maxAdjointCallsPerIter_ / 2,
+                                                   2 * maxAdjointCallsPerIter_);
 
             do {
                 simulator_.solveAdjoint(uBar, tauPsi, gradBar, adjointResidual);
@@ -77,30 +236,18 @@ void InexactBFGSOptimizer::optimize(OptStatus& status) {
                 ++status.numAdjointCalls;
 
                 gradBarNorm = arma::norm(gradBar, 2);
-                alpha = gradBarNorm * factor2;
-                tauPsi = alpha * 0.1;
+                adjointResidualTarget = std::max(adjointTolDecay * gradBarNorm, toleranceFloor);
+                tauPsi = 0.1 * adjointResidualTarget;
 
-                if (adjointCallsThisIter >= 50) {
-                    std::cerr << "[Warning] Adjoint solve exceeded max allowed calls in iteration " << k << ".\n";
-                    break;
-                }
-            } while (adjointResidual > std::max(alpha, minResidualTol));
+            } while (adjointResidual > adjointResidualTarget && adjointCallsThisIter < maxAdjointCalls);
 
-            beta = gradBarNorm * factor;
-            tauR = 0.5 * beta;
+            primalResidualTarget = std::max(primalTolDecay * gradBarNorm, toleranceFloor);
+            tauR = 0.5 * primalResidualTarget;
 
-            if (solverCallsThisIter >= 50) {
-                std::cerr << "[Warning] Primal solve exceeded max allowed calls in iteration " << k << ".\n";
-                break;
-            }
-        } while (solverStatus.getFinalResidualNorm() > std::max(beta, minResidualTol));
+        } while (solverStatus.getFinalResidualNorm() > primalResidualTarget && solverCallsThisIter < maxSolverCalls);
 
         logger.computeObjective(f, uBar, z, simulator_);
         logger.store(k, f, gradBarNorm, solverCallsThisIter, adjointCallsThisIter);
-
-        //std::cout << "[it=" << k << "] f = " << f << " | ‖∇f‖ = " << gradBarNorm
-         //         << " | Solver = " << solverCallsThisIter
-          //        << " | Adjoint = " << adjointCallsThisIter << "\n";
 
         if (checkConvergence(gradBarNorm, gradNorm0, k, threshold, globalStartTime, status, logger)) {
             break;
@@ -164,6 +311,7 @@ void InexactBFGSOptimizer::optimize(OptStatus& status) {
             }
         }
 
+        // Save for next iter
         zPrev = z;
         gradBarPrev = gradBar;
         gradBarNormPrev = gradBarNorm;
@@ -185,4 +333,4 @@ void InexactBFGSOptimizer::optimize(OptStatus& status) {
     status.optValue = f;
     status.finalResidualNorm = solverStatus.getFinalResidualNorm();
     status.finalAdjointResidual = adjointResidual;
-}
+}*/
