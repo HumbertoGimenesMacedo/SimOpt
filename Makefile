@@ -1,6 +1,6 @@
 # === Build configuration ===
 BUILD_MODE ?= release
-HISTORY    ?= 0
+HISTORY    ?= 1
 
 ifeq ($(BUILD_MODE),debug)
     CXXFLAGS_OPT := -g -O0
@@ -11,7 +11,7 @@ else
 endif
 
 ifeq ($(HISTORY),1)
-    DEFINES := -DHISTORY_ENABLED
+    DEFINES := -DHISTORY
 endif
 
 # === Compiler and flags ===

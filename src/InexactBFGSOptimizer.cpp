@@ -13,14 +13,13 @@ InexactBFGSOptimizer::InexactBFGSOptimizer(Simulator& simulator, const OptSettin
 }
 
 void InexactBFGSOptimizer::optimize(OptStatus& status) {
-    using Clock = std::chrono::steady_clock;
 
     // === Initial design vector and previous copy ===
     arma::vec z     = settings_.z0_;
     arma::vec zPrev = z;
 
     // === Primal solution and adjoint gradient ===
-    arma::mat uBar(simulator_.getGridSize() + 2, simulator_.getGridSize() + 2, arma::fill::zeros);
+    arma::mat uBar  = simulator_.createZeroState();          // State vector (e.g., solution of PDE) 
     arma::vec gradBar(simulator_.getDesignDim(), arma::fill::zeros);
     arma::vec gradBarPrev(simulator_.getDesignDim(), arma::fill::zeros);
 
@@ -32,8 +31,6 @@ void InexactBFGSOptimizer::optimize(OptStatus& status) {
     double gradBarNorm      = 0.0;
     double gradBarNormPrev  = 0.0;
     double gradNorm0        = -1.0;
-    double threshold        = 1e2;  // Divergence threshold
-    const double toleranceFloor = 1e-9;
 
     SolverStatus solverStatus;
     double adjointResidual = 0.0;
@@ -60,7 +57,7 @@ void InexactBFGSOptimizer::optimize(OptStatus& status) {
         // === Inexact solve of primal and adjoint ===
         solveInexactPrimalAndAdjoint(z, uBar, gradBar, gradBarNorm, solverStatus,
                                      solverCallsThisIter, adjointCallsThisIter,
-                                     k, gradBarNormPrev, toleranceFloor,
+                                     k, gradBarNormPrev,
                                      settings_, adjointResidual);
 
         status.numSolverCalls  += solverCallsThisIter;
@@ -69,7 +66,7 @@ void InexactBFGSOptimizer::optimize(OptStatus& status) {
         logger.computeObjective(f, uBar, z, simulator_);
         logger.store(k, f, gradBarNorm, solverCallsThisIter, adjointCallsThisIter);
 
-        if (checkConvergence(gradBarNorm, gradNorm0, k, threshold, globalStartTime, status, logger)) {
+        if (checkConvergence(gradBarNorm, gradNorm0, k, globalStartTime, status, logger)) {
             break;
         }
 
@@ -144,7 +141,7 @@ void InexactBFGSOptimizer::optimize(OptStatus& status) {
         ++k;
     }
 
-    logger.trim(k);  // Retain all iterations [0, ..., k-1]
+    logger.trim(k + 1);  // Retain all iterations [0, ..., k-1]
 
     // === Final status output ===
     status.optVector           = z;

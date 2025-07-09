@@ -35,7 +35,7 @@ public:
      * @brief Perform the optimization routine.
      * @return A populated OptStatus object with convergence info.
      */
-    virtual void optimize(OptStatus& status) = 0;
+    virtual void optimize(OptStatus& status) = 0; 
 
 protected:
     Simulator& simulator_;               ///< Reference to the simulator model.
@@ -48,6 +48,16 @@ protected:
     int maxSolverCallsPerIter_  = 0;
     int maxAdjointCallsPerIter_ = 0;
 
+    static constexpr double threshold_ = 1e2;
+    static constexpr double toleranceFloor_ = 1e-9;
+
+       /** Ratio to update adjoint solver tolerance relative to residual target */
+    static constexpr double adjointToleranceFactor = 0.1;
+
+    /** Ratio to update primal solver tolerance relative to residual target */
+    static constexpr double primalToleranceFactor = 0.5;
+
+    using Clock = std::chrono::steady_clock;
     /**
      * @brief Check convergence and update status and logger accordingly.
      *
@@ -57,11 +67,10 @@ protected:
      *  - Gradient norm below tolerance
      *  - Max iterations reached
      *  - Max time exceeded
-     *
+     * 
      * @param gradNorm Current gradient norm
      * @param gradNorm0 Initial gradient norm
      * @param k Iteration index
-     * @param threshold Divergence threshold multiplier
      * @param globalStartTime Start time of the optimization
      * @param status Optimization status object to be updated
      * @param logger History logger used to store time
@@ -70,21 +79,19 @@ protected:
     inline bool checkConvergence(double gradNorm,
                                  double gradNorm0,
                                  int k,
-                                 double threshold,
                                  const std::chrono::steady_clock::time_point& globalStartTime,
                                  OptStatus& status,
                                  HistoryLogger& logger) const
     {
-        using Clock = std::chrono::steady_clock;
-
+    
         if (!std::isfinite(gradNorm)) {
             status.setIsOptConverged(false);
-            status.setOptStopReason(OptStatus::StopReason::Diverged);
+            status.setOptStopReason(OptStatus::StopReason::NumericalFailure);
             logger.storeTime(k);
             return true;
         }
 
-        if (k > 0 && gradNorm > threshold * gradNorm0) {
+        if (k > 0 && gradNorm > threshold_ * gradNorm0) {
             status.setIsOptConverged(false);
             status.setOptStopReason(OptStatus::StopReason::Diverged);
             logger.storeTime(k);
@@ -126,9 +133,8 @@ protected:
         int&                            adjointCalls,
         int                             k,
         double                          gradBarNormPrev,
-        double                          toleranceFloor,
-        const OptSettings&             settings,
-        double&                 adjointResidual)
+        const OptSettings&              settings,
+        double&                         adjointResidual)
     {
         // === [1] Compute decay factors and initial tolerances ===
         const double primalTolDecay  = primalToleranceDecay(k);
@@ -137,7 +143,7 @@ protected:
 
         double tauR = (k == 0)
             ? settings.tauRInit_
-            : std::max(toleranceFloor, std::min(primalTolDecay * gradNormScaling, settings.tauRInit_));
+            : std::max(toleranceFloor_, std::min(primalTolDecay * gradNormScaling, settings.tauRInit_));
 
         const double tauRRatio = settings.tauRInit_ / tauR;
         const int maxSolverCalls = std::clamp(static_cast<int>(maxSolverCallsPerIter_ * tauRRatio),
@@ -157,7 +163,7 @@ protected:
 
             double tauPsi = (k == 0)
                 ? settings.tauPsiInit_
-                : std::max(toleranceFloor, std::min(adjointTolDecay * gradNormScaling, settings.tauPsiInit_));
+                : std::max(toleranceFloor_, std::min(adjointTolDecay * gradNormScaling, settings.tauPsiInit_));
 
             const double tauPsiRatio = settings.tauPsiInit_ / tauPsi;
             const int maxAdjointCalls = std::clamp(static_cast<int>(maxAdjointCallsPerIter_ * tauPsiRatio),
@@ -173,14 +179,14 @@ protected:
              //   std::cout << adjointCalls << std::endl;
 
                 gradBarNorm = arma::norm(gradBar, 2);
-                adjointResidualTarget = std::max(adjointTolDecay * gradBarNorm, toleranceFloor);
-                tauPsi = 0.1 * adjointResidualTarget;
+                adjointResidualTarget = std::max(adjointTolDecay * gradBarNorm, toleranceFloor_);
+                tauPsi = adjointToleranceFactor  * adjointResidualTarget;
 
             } while (adjointResidual > adjointResidualTarget && adjointCalls < maxAdjointCalls);
 
             // === [5] Update tauR for next primal solve ===
-            primalResidualTarget = std::max(primalTolDecay * gradBarNorm, toleranceFloor);
-            tauR = 0.5 * primalResidualTarget;
+            primalResidualTarget = std::max(primalTolDecay * gradBarNorm, toleranceFloor_);
+            tauR = primalToleranceFactor * primalResidualTarget;
 
         } while (solverStatus.getFinalResidualNorm() > primalResidualTarget &&
                 solverCalls < maxSolverCalls);

@@ -1,33 +1,40 @@
 #include "LaplaceSimulator.hpp"
-#include "InexactBFGSOptimizer.hpp"
+#include "ExactGradientOptimizer.hpp"
+#include "OutputManager.hpp"
 #include "OptSettings.hpp"
 #include "OptStatus.hpp"
-#include <iostream>
 
 int main() {
+    // --- Problem configuration ---
     double L = 1.0;
     int p = 2;
+    int M = 10;
     arma::vec z0 = arma::vec({0.5, -1.0, 0.25});
-    for (int M = 8; M <= 65; ++M) {
-        std::cout << "========= M = " << M << " =========" << std::endl;
+    double t = 3.0 / (4.0 * (M + 1));
 
-        // --- Create simulator ---
-        LaplaceSimulator simulator(L, M, p, AdjointMethod::ITERATIVE);
+    std::cout << "========= M = " << M << " =========" << std::endl;
 
-        // --- Optimization settings ---
-        double t = 3.75 / (4.0 * (M + 1));
-        OptSettings settings(z0, t);  // Uses constant step size constructor
+    // --- Create simulator ---
+    LaplaceSimulator simulator(L, M, p, AdjointMethod::ITERATIVE);
 
-        // --- Create optimizer and status ---
-        InexactBFGSOptimizer optimizer(simulator, settings);
-        OptStatus status;
+    // --- Optimization settings ---
+    OptSettings settings(z0, t);  // Uses constant step size constructor
 
-        // --- Run optimization ---
-        optimizer.optimize(status);
+    // --- Create optimizer and status ---
+    ExactGradientOptimizer optimizer(simulator, settings);
+    OptStatus status;
 
-        // --- Print results ---
-        std::cout << status;
-    }
+    // --- Run optimization ---
+    optimizer.optimize(status);
+
+    // --- Register outputs ---
+    OutputManager outputManager("outputs");
+    outputManager.registerObject(OutputRole::Input, std::make_shared<OptSettings>(settings));
+    outputManager.registerObject(OutputRole::Output, std::make_shared<OptStatus>(status));
+    outputManager.saveAll();
+
+    // --- Print summary to console ---
+    std::cout << status;
 
     return 0;
 }

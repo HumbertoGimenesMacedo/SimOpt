@@ -33,6 +33,16 @@ public:
     virtual void initialize() = 0;
 
     /**
+     * @brief Creates a zero-initialized primal state with appropriate dimensions.
+     * 
+     * This function should be implemented by each concrete simulator to return
+     * a zero-filled matrix or vector suitable for holding the primal solution.
+     * 
+     * @return arma::mat A zero-initialized state object.
+     */
+    virtual arma::mat createZeroState() const = 0;
+
+    /**
      * @brief Solve the primal PDE/system with given design parameters.
      * 
      * @param z Design vector.
@@ -64,17 +74,24 @@ public:
                               arma::vec& dFdz, double& adjointResidual) = 0;
 
     /**
-     * @brief Evaluate the gradient using the adjoint method.
-     * 
-     * This function internally calls solvePrimal and solveAdjoint.
-     * 
-     * @param z Design vector.
-     * @param tauPsi Tolerance used in both primal and adjoint solves.
-     * @param dFdz Output: gradient vector.
-     * @param adjointResidual Output: residual norm from adjoint (if iterative).
+     * @brief Evaluate the objective gradient using exact primal and adjoint solves.
+     *
+     * @param[in]  z         Current design vector.
+     * @param[in]  tauR      Tolerance for the primal solver.
+     * @param[in]  tauPsi    Tolerance for the adjoint solver.
+     * @param[out] u         Primal solution (filled after primal solve).
+     * @param[out] dFdz      Gradient vector (filled after adjoint solve).
+     * @param[out] adjRes    Norm of the adjoint residual.
+     * @param[out] status    Status of the primal solve.
      */
-    virtual void evaluateGradient(const arma::vec& z, double tauPsi,
-                                 arma::vec& dFdz, double& adjointResidual) = 0;
+    virtual void evaluateGradient(const arma::vec& z,
+                                double tauR,
+                                double tauPsi,
+                                arma::mat& u,
+                                arma::vec& dFdz,
+                                double& adjRes,
+                                SolverStatus& status) = 0;
+
 
     /**
      * @brief Computes the gradient of the objective function using central finite differences.

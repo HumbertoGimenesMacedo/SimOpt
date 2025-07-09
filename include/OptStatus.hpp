@@ -1,6 +1,8 @@
 #ifndef OPTSTATUS_HPP
 #define OPTSTATUS_HPP
 
+#include "Serializable.hpp"
+
 #include <armadillo>
 #include <string>
 #include <vector>
@@ -21,8 +23,10 @@
  * This class captures the final result, convergence status, iteration histories,
  * solver usage metrics, and experiment metadata. It supports serialization to JSON and CSV.
  */
-class OptStatus {
+class OptStatus : public Serializable {
         friend class InexactBFGSOptimizer;
+        friend class InexactGradientOptimizer;
+        friend class ExactGradientOptimizer;
         friend class HistoryLogger;
 public:
     /** @brief Enum to represent the algorithm type used in optimization. */
@@ -33,13 +37,15 @@ public:
     };
 
     /** @brief Enum representing the reason why optimization stopped. */
-    enum class StopReason {
-        Converged,        ///< Optimization converged to a solution.
-        MaxIterations,    ///< Stopped due to reaching maximum number of iterations.
-        MaxTime,          ///< Stopped due to exceeding time limit.
-        Diverged,         ///< Diverged during optimization.
-        Unknown           ///< Stopped for an unspecified reason.
+   enum class StopReason {
+        Converged,         ///< Optimization converged to a solution.
+        MaxIterations,     ///< Stopped due to reaching maximum number of iterations.
+        MaxTime,           ///< Stopped due to exceeding time limit.
+        Diverged,          ///< Stopped due to gradient norm becoming too large.
+        NumericalFailure,  ///< Stopped due to NaN or Inf detected in state or gradient.
+        Unknown            ///< Stopped for an unspecified reason.
     };
+
 
     /** @brief Default constructor. */
     OptStatus() = default;
@@ -49,23 +55,58 @@ public:
     // ==========================================================================
 
     /**
-     * @brief Save optimization status to a JSON file.
-     * @param filepath Path to output JSON file.
+     * @brief Export optimization results and history to a CSV file.
+     *
+     * Saves the scalar status values and, if enabled, the full history per iteration.
+     * This includes objective values, gradient norms, solver/adjoint calls, and timing.
+     *
+     * @param path Output CSV file path (e.g., opt_status.csv).
      */
-    void saveToJson(const std::filesystem::path& filepath) const;
+    void toCsv(const std::filesystem::path& path) const override;
 
     /**
-     * @brief Load optimization status from a JSON file.
-     * @param filepath Path to input JSON file.
-     * @return OptStatus instance loaded from file.
+     * @brief Serialize the full optimization result to a JSON file.
+     *
+     * Includes the final solution vector, convergence flag, stop reason, scalar values,
+     * and optionally the history of values if enabled.
+     *
+     * @param path Output JSON file path (e.g., status.json).
      */
-    static OptStatus loadFromJson(const std::filesystem::path& filepath);
+    void toJson(const std::filesystem::path& path) const override;
 
     /**
-     * @brief Save iteration history and results to CSV.
-     * @param filepath Path to output CSV file.
+     * @brief Load the optimization status object from a JSON file.
+     *
+     * Restores scalar results and, if the `isHistoryEnabled` flag is true,
+     * reconstructs history vectors for analysis or visualization.
+     *
+     * @param path Input JSON file path (e.g., status.json).
      */
-    void saveToCsv(const std::filesystem::path& filepath) const;
+    void fromJson(const std::filesystem::path& path) override;
+
+    /**
+     * @brief Write a human-readable summary of the optimization status to TXT.
+     *
+     * Includes convergence summary, final objective value, gradient norm,
+     * timing, number of iterations, and solver/adjoint call statistics.
+     * Floating-point values are aligned and printed in scientific notation.
+     *
+     * @param path Output TXT file path (e.g., status.txt).
+     */
+    void toTxt(const std::filesystem::path& path) const override;
+
+    /**
+     * @brief Save all status information to CSV, JSON, and TXT files.
+     *
+     * Delegates to `toCsv`, `toJson`, and `toTxt` to generate structured
+     * and human-readable output in the specified folders.
+     *
+     * @param csvFolder Folder to store CSV output (e.g., ./csv).
+     * @param metadataFolder Folder to store JSON and TXT files (e.g., ./metadata).
+     */
+    void toAll(const std::filesystem::path& csvFolder,
+            const std::filesystem::path& metadataFolder) const override;
+
 
     /**
      * @brief Generate a formatted string summarizing the optimization status.

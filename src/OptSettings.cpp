@@ -113,26 +113,93 @@ int OptSettings::getMaxIters() const { return maxIters_; }
 double OptSettings::getGradTol() const { return gradTol_; }
 double OptSettings::getMaxTime() const { return maxTime_; }
 
-void OptSettings::saveToJson(const std::filesystem::path& filepath) const {
-    nlohmann::json j;
-    j["z0"] = std::vector<double>(z0_.begin(), z0_.end());
-    j["tauPsiInit"] = tauPsiInit_;
-    j["tauRInit"] = tauRInit_;
-    j["gradTol"] = gradTol_;
-    j["maxIters"] = maxIters_;
-    j["maxTime"] = maxTime_;
-    j["stepStrategy"] = stepStrategyToString(strategy_);
-    j["tInit"] = tInit_;  // ← Use the correct field name
+void OptSettings::toCsv(const std::filesystem::path& path) const {
+    std::ofstream file(path);
+    if (!file)
+        throw std::runtime_error("Failed to open file for writing: " + path.string());
 
+    file << std::scientific << std::setprecision(10);
+
+    // === [1] Scalar Parameters ===
+    file << "# Optimization Settings\n";
+    file << "Parameter,Value\n";
+    file << "tauPsiInit,"   << tauPsiInit_         << "\n";
+    file << "tauRInit,"     << tauRInit_           << "\n";
+    file << "tInit,"        << tInit_              << "\n";
+    file << "stepStrategy," << stepStrategyToString(strategy_) << "\n";
+    file << "maxIters,"     << maxIters_           << "\n";
+    file << "gradTol,"      << gradTol_            << "\n";
+    file << "maxTime,"      << maxTime_            << "\n";
+    file << "\n";
+
+    // === [2] Initial Design Vector ===
+    file << "# Initial Design Vector z0\n";
+    file << "Index,z0\n";
+    for (std::size_t i = 0; i < z0_.n_elem; ++i)
+        file << i << "," << z0_[i] << "\n";
+
+    file.flush();
+}
+
+void OptSettings::toTxt(const std::filesystem::path& path) const {
+    std::ofstream file(path);
+    if (!file)
+        throw std::runtime_error("Failed to open metadata file: " + path.string());
+
+    file << "=====================================================\n";
+    file << "           OPTIMIZATION SETTINGS METADATA\n";
+    file << "=====================================================\n\n";
+
+    file << std::left << std::setw(28) << "z0 dimension"         << " : " << z0_.n_elem << "\n";
+
+    file << std::left << std::setw(28) << "tauPsiInit"           << " : " << std::scientific << std::setprecision(6) << tauPsiInit_ << "\n";
+    file << std::left << std::setw(28) << "tauRInit"             << " : " << std::scientific << std::setprecision(6) << tauRInit_ << "\n";
+    file << std::left << std::setw(28) << "Step size (tInit)"    << " : " << std::scientific << std::setprecision(6) << tInit_ << "\n";
+    file << std::left << std::setw(28) << "Step strategy"        << " : " << stepStrategyToString(strategy_) << "\n";
+    file << std::left << std::setw(28) << "Max iterations"       << " : " << std::fixed       << maxIters_ << "\n";
+    file << std::left << std::setw(28) << "Gradient tolerance"   << " : " << std::scientific << std::setprecision(6) << gradTol_ << "\n";
+    file << std::left << std::setw(28) << "Max time (s)"         << " : " << std::scientific << std::setprecision(6) << maxTime_ << "\n";
+
+    file << "\n=====================================================\n";
+
+    file.flush();
+}
+
+void OptSettings::toAll(const std::filesystem::path& csvFolder,
+                        const std::filesystem::path& metadataFolder) const {
+    // === CSV File (includes z0_) ===
+    toCsv(csvFolder / "opt_settings.csv");
+
+    // === Metadata Files ===
+    toTxt(metadataFolder / "settings.txt");
+    toJson(metadataFolder / "settings.json");
+}
+
+
+void OptSettings::toJson(const std::filesystem::path& filepath) const {
+    nlohmann::json j;
+
+    // === [1] Scalars ===
+    j["tauPsiInit"]    = tauPsiInit_;
+    j["tauRInit"]      = tauRInit_;
+    j["gradTol"]       = gradTol_;
+    j["maxIters"]      = maxIters_;
+    j["maxTime"]       = maxTime_;
+    j["stepStrategy"]  = stepStrategyToString(strategy_);
+    j["tInit"]         = tInit_;
+
+    // === [2] Initial Vector ===
+    j["z0"] = std::vector<double>(z0_.begin(), z0_.end());
+
+    // === [3] Write to file ===
     std::ofstream file(filepath);
     if (!file)
         throw std::runtime_error("Failed to open file for writing: " + filepath.string());
 
-    file << std::setw(4) << j << std::endl;
+    file << std::setw(4) << j << '\n';
 }
 
-
-OptSettings OptSettings::loadFromJson(const std::filesystem::path& filepath) {
+void OptSettings::fromJson(const std::filesystem::path& filepath) {
     std::ifstream file(filepath);
     if (!file)
         throw std::runtime_error("Failed to open file for reading: " + filepath.string());
@@ -141,22 +208,20 @@ OptSettings OptSettings::loadFromJson(const std::filesystem::path& filepath) {
     try {
         file >> j;
 
-        arma::vec z0 = arma::vec(j.at("z0").get<std::vector<double>>());
-        double tauPsi = j.at("tauPsiInit").get<double>();
-        double tauR = j.at("tauRInit").get<double>();
-        StepSizeStrategy strategy = stringToStepStrategy(j.at("stepStrategy").get<std::string>());
-        int maxIters = j.at("maxIters").get<int>();
-        double gradTol = j.at("gradTol").get<double>();
-        double maxTime = j.at("maxTime").get<double>();
-        double tInit = j.at("tInit").get<double>();
-
-        return OptSettings(z0, tauPsi, tauR, strategy, maxIters, gradTol, maxTime, tInit);
+        // === [1] Parse JSON values ===
+        z0_         = arma::vec(j.at("z0").get<std::vector<double>>());
+        tauPsiInit_ = j.at("tauPsiInit").get<double>();
+        tauRInit_   = j.at("tauRInit").get<double>();
+        strategy_   = stringToStepStrategy(j.at("stepStrategy").get<std::string>());
+        maxIters_   = j.at("maxIters").get<int>();
+        gradTol_    = j.at("gradTol").get<double>();
+        maxTime_    = j.at("maxTime").get<double>();
+        tInit_      = j.at("tInit").get<double>();
 
     } catch (const std::exception& e) {
         throw std::runtime_error("Failed to parse OptSettings from JSON: " + std::string(e.what()));
     }
 }
-
 
 std::string OptSettings::stepStrategyToString(StepSizeStrategy strategy) {
     switch (strategy) {

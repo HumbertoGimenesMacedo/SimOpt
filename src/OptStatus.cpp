@@ -5,136 +5,173 @@
 #include <iomanip>
 #include <iostream>
 
-void OptStatus::saveToJson(const std::filesystem::path& filepath) const {
+void OptStatus::toCsv(const std::filesystem::path& filepath) const {
     std::ofstream file(filepath);
-    if (!file) {
+    if (!file)
         throw std::runtime_error("Failed to open file for writing: " + filepath.string());
+
+    file << std::scientific << std::setprecision(10);
+
+    // === [1] Metadata ===
+    file << "# Algorithm: "              << algorithmTypeToString(getAlgorithmType())      << "\n";
+    file << "# Stop Reason: "            << stopReasonToString(getOptStopReason())         << "\n";
+    file << "# Converged: "              << (getIsOptConverged() ? "true" : "false")       << "\n";
+    file << "# Final Value: "            << getOptValue()                                   << "\n";
+    file << "# Final Gradient Norm: "    << getOptGradNorm()                                << "\n";
+    file << "# Final Residual Norm: "    << getFinalResidualNorm()                          << "\n";
+    file << "# Final Adjoint Residual: " << getFinalAdjointResidual()                       << "\n";
+    file << "# Total Time (s): "         << getOptTime()                                    << "\n";
+    file << "# Iterations: "             << getOptIterations()                              << "\n";
+    file << "# Solver Calls: "           << getNumSolverCalls()                             << "\n";
+    file << "# Adjoint Calls: "          << getNumAdjointCalls()                            << "\n";
+    file << "# History Enabled: "        << (getIsHistoryEnabled() ? "true" : "false")      << "\n";
+    file << "\n";
+
+    // === [2] History (optional) ===
+    if (getIsHistoryEnabled()) {
+        file << "Iter,Fitness,GradNorm,Time,SolverCalls,AdjointCalls\n";
+
+        const auto& fitness       = getFitnessHistory();
+        const auto& gradNorms     = getGradNormHistory();
+        const auto& times         = getTimeHistory();
+        const auto& solverCalls   = getSolverCallsPerIter();
+        const auto& adjointCalls  = getAdjointCallsPerIter();
+
+        std::size_t N = fitness.size();
+        for (std::size_t k = 0; k < N; ++k) {
+            file << k << ","
+                 << fitness.at(k) << ","
+                 << gradNorms.at(k) << ","
+                 << times.at(k) << ",";
+
+            if (k < solverCalls.size())
+                file << solverCalls.at(k);
+            file << ",";
+
+            if (k < adjointCalls.size())
+                file << adjointCalls.at(k);
+
+            file << "\n";
+        }
     }
+}
+
+void OptStatus::toJson(const std::filesystem::path& filepath) const {
+    std::ofstream file(filepath);
+    if (!file)
+        throw std::runtime_error("Failed to open file for writing: " + filepath.string());
 
     nlohmann::json j;
 
-    j["optVector"] = std::vector<double>(getOptVector().begin(), getOptVector().end());
-    j["optValue"] = getOptValue();
-    j["optGradNorm"] = getOptGradNorm();
-    j["isOptConverged"] = getIsOptConverged();
-    j["optStopReason"] = stopReasonToString(getOptStopReason());
-
-    j["optTime"] = getOptTime();
-    j["optIterations"] = getOptIterations();
-
-    j["fitnessHistory"] = getFitnessHistory();
-    j["gradNormHistory"] = getGradNormHistory();
-    j["timeHistory"] = getTimeHistory();
-
-    j["numSolverCalls"] = getNumSolverCalls();
-    j["numAdjointCalls"] = getNumAdjointCalls();
-    j["solverCallsPerIter"] = getSolverCallsPerIter();
-    j["adjointCallsPerIter"] = getAdjointCallsPerIter();
-
-    j["finalResidualNorm"] = getFinalResidualNorm();
+    // === [1] Scalar Metadata ===
+    j["optValue"]             = getOptValue();
+    j["optGradNorm"]          = getOptGradNorm();
+    j["isOptConverged"]       = getIsOptConverged();
+    j["optStopReason"]        = stopReasonToString(getOptStopReason());
+    j["optTime"]              = getOptTime();
+    j["optIterations"]        = getOptIterations();
+    j["numSolverCalls"]       = getNumSolverCalls();
+    j["numAdjointCalls"]      = getNumAdjointCalls();
+    j["finalResidualNorm"]    = getFinalResidualNorm();
     j["finalAdjointResidual"] = getFinalAdjointResidual();
+    j["algorithmType"]        = algorithmTypeToString(getAlgorithmType());
+    j["isHistoryEnabled"]     = getIsHistoryEnabled();
 
-    j["algorithmType"] = algorithmTypeToString(getAlgorithmType());
-    j["isHistoryEnabled"] = getIsHistoryEnabled();
+    // === [2] Optimal Design Vector ===
+    j["optVector"]            = std::vector<double>(getOptVector().begin(), getOptVector().end());
+
+    // === [3] History (only if enabled) ===
+    if (getIsHistoryEnabled()) {
+        j["fitnessHistory"]      = getFitnessHistory();
+        j["gradNormHistory"]     = getGradNormHistory();
+        j["timeHistory"]         = getTimeHistory();
+        j["solverCallsPerIter"]  = getSolverCallsPerIter();
+        j["adjointCallsPerIter"] = getAdjointCallsPerIter();
+    }
 
     file << std::setw(4) << j << std::endl;
 }
 
-OptStatus OptStatus::loadFromJson(const std::filesystem::path& filepath) {
+void OptStatus::toTxt(const std::filesystem::path& filepath) const {
+    std::ofstream file(filepath);
+    if (!file)
+        throw std::runtime_error("Failed to open metadata file: " + filepath.string());
+
+    file << "=====================================================\n";
+    file << "             OPTIMIZATION STATUS SUMMARY\n";
+    file << "=====================================================\n\n";
+
+    file << std::left << std::setw(30) << "Algorithm"             << " : " << algorithmTypeToString(getAlgorithmType()) << "\n";
+    file << std::left << std::setw(30) << "Stop Reason"           << " : " << stopReasonToString(getOptStopReason())    << "\n";
+    file << std::left << std::setw(30) << "Converged"             << " : " << (getIsOptConverged() ? "Yes" : "No")       << "\n";
+
+    file << std::scientific << std::setprecision(6);
+    file << std::left << std::setw(30) << "Objective Value"       << " : " << getOptValue()            << "\n";
+    file << std::left << std::setw(30) << "Gradient Norm"         << " : " << getOptGradNorm()         << "\n";
+    file << std::left << std::setw(30) << "Final Residual Norm"   << " : " << getFinalResidualNorm()   << "\n";
+    file << std::left << std::setw(30) << "Final Adjoint Residual"<< " : " << getFinalAdjointResidual()<< "\n";
+    file << std::left << std::setw(30) << "Total Time (s)"        << " : " << getOptTime()             << "\n";
+
+    file << std::fixed;
+    file << std::left << std::setw(30) << "Iterations"            << " : " << getOptIterations()       << "\n";
+    file << std::left << std::setw(30) << "Solver Calls"          << " : " << getNumSolverCalls()      << "\n";
+    file << std::left << std::setw(30) << "Adjoint Calls"         << " : " << getNumAdjointCalls()     << "\n";
+    file << std::left << std::setw(30) << "History Enabled"       << " : " << (getIsHistoryEnabled() ? "Yes" : "No") << "\n";
+
+    file << "\n=====================================================\n";
+
+    file.flush();
+}
+
+void OptStatus::fromJson(const std::filesystem::path& filepath) {
     std::ifstream file(filepath);
-    if (!file) {
+    if (!file)
         throw std::runtime_error("Failed to open file for reading: " + filepath.string());
-    }
 
     nlohmann::json j;
     file >> j;
 
-    OptStatus status;
-
     // === Final Results ===
-    status.setOptVector(arma::vec(j.at("optVector").get<std::vector<double>>()));
-    status.setOptValue(j.at("optValue").get<double>());
-    status.setOptGradNorm(j.at("optGradNorm").get<double>());
-    status.setIsOptConverged(j.at("isOptConverged").get<bool>());
-    status.setOptStopReason(stringToStopReason(j.at("optStopReason").get<std::string>()));
+    setOptVector(arma::vec(j.at("optVector").get<std::vector<double>>()));
+    setOptValue(j.at("optValue").get<double>());
+    setOptGradNorm(j.at("optGradNorm").get<double>());
+    setIsOptConverged(j.at("isOptConverged").get<bool>());
+    setOptStopReason(stringToStopReason(j.at("optStopReason").get<std::string>()));
 
     // === Performance Metrics ===
-    status.setOptTime(j.at("optTime").get<double>());
-    status.setOptIterations(j.at("optIterations").get<int>());
+    setOptTime(j.at("optTime").get<double>());
+    setOptIterations(j.at("optIterations").get<int>());
 
     // === Algorithm Type ===
-    status.setAlgorithmType(stringToAlgorithmType(j.at("algorithmType").get<std::string>()));
+    setAlgorithmType(stringToAlgorithmType(j.at("algorithmType").get<std::string>()));
 
-    // === Optional: History and Solver Info ===
+    // === Residual and Solver Call Metrics ===
+    setNumSolverCalls(j.at("numSolverCalls").get<int>());
+    setNumAdjointCalls(j.at("numAdjointCalls").get<int>());
+    setFinalResidualNorm(j.at("finalResidualNorm").get<double>());
+    setFinalAdjointResidual(j.at("finalAdjointResidual").get<double>());
+
+    // === History (optional) ===
     bool enableHistory = j.value("isHistoryEnabled", true);
-    status.setIsHistoryEnabled(enableHistory);
+    setIsHistoryEnabled(enableHistory);
 
     if (enableHistory) {
-        status.setFitnessHistory(j.at("fitnessHistory").get<std::vector<double>>());
-        status.setGradNormHistory(j.at("gradNormHistory").get<std::vector<double>>());
-        status.setTimeHistory(j.at("timeHistory").get<std::vector<double>>());
-        status.setSolverCallsPerIter(j.at("solverCallsPerIter").get<std::vector<int>>());
-        status.setAdjointCallsPerIter(j.at("adjointCallsPerIter").get<std::vector<int>>());
+        setFitnessHistory(j.at("fitnessHistory").get<std::vector<double>>());
+        setGradNormHistory(j.at("gradNormHistory").get<std::vector<double>>());
+        setTimeHistory(j.at("timeHistory").get<std::vector<double>>());
+        setSolverCallsPerIter(j.at("solverCallsPerIter").get<std::vector<int>>());
+        setAdjointCallsPerIter(j.at("adjointCallsPerIter").get<std::vector<int>>());
     }
-
-    // === Residual and Solver Calls ===
-    status.setNumSolverCalls(j.at("numSolverCalls").get<int>());
-    status.setNumAdjointCalls(j.at("numAdjointCalls").get<int>());
-    status.setFinalResidualNorm(j.at("finalResidualNorm").get<double>());
-    status.setFinalAdjointResidual(j.at("finalAdjointResidual").get<double>());
-
-    return status;
 }
 
-void OptStatus::saveToCsv(const std::filesystem::path& filepath) const {
-    if (!getIsHistoryEnabled()) {
-        return; // History disabled, nothing to save
-    }
+void OptStatus::toAll(const std::filesystem::path& csvFolder,
+                      const std::filesystem::path& metadataFolder) const {
+    // === Save CSV (includes history if enabled) ===
+    toCsv(csvFolder / "opt_status.csv");
 
-    std::ofstream file(filepath);
-    if (!file) {
-        throw std::runtime_error("Failed to open file for writing: " + filepath.string());
-    }
-
-    // === Write Metadata ===
-    file << "# Algorithm: " << algorithmTypeToString(getAlgorithmType()) << "\n";
-    file << "# Stop Reason: " << stopReasonToString(getOptStopReason()) << "\n";
-    file << "# Converged: " << (getIsOptConverged() ? "true" : "false") << "\n";
-    file << "# Final Value: " << getOptValue() << "\n";
-    file << "# Final Gradient Norm: " << getOptGradNorm() << "\n";
-    file << "# Final Residual Norm: " << getFinalResidualNorm() << "\n";
-    file << "# Final Adjoint Residual: " << getFinalAdjointResidual() << "\n";
-    file << "# Total Time (s): " << getOptTime() << "\n";
-    file << "# Iterations: " << getOptIterations() << "\n";
-    file << "# Solver Calls: " << getNumSolverCalls() << "\n";
-    file << "# Adjoint Calls: " << getNumAdjointCalls() << "\n";
-    file << "\n";
-
-    // === Column Header ===
-    file << "Iter,Fitness,GradNorm,Time,SolverCalls,AdjointCalls\n";
-
-    const auto& fitness = getFitnessHistory();
-    const auto& gradNorms = getGradNormHistory();
-    const auto& times = getTimeHistory();
-    const auto& solverCalls = getSolverCallsPerIter();
-    const auto& adjointCalls = getAdjointCallsPerIter();
-
-    std::size_t N = fitness.size();
-    for (std::size_t k = 0; k < N; ++k) {
-        file << k << ","
-             << std::setprecision(10) << fitness[k] << ","
-             << gradNorms.at(k) << ","
-             << times.at(k) << ",";
-
-        if (k < solverCalls.size())
-            file << solverCalls[k];
-        file << ",";
-
-        if (k < adjointCalls.size())
-            file << adjointCalls[k];
-
-        file << "\n";
-    }
+    // === Save metadata: human-readable + full JSON ===
+    toTxt(metadataFolder / "status.txt");
+    toJson(metadataFolder / "status.json");
 }
 
 std::string OptStatus::toString(bool singleLine) const {
@@ -220,26 +257,25 @@ OptStatus::AlgorithmType OptStatus::stringToAlgorithmType(const std::string& nam
 
 std::string OptStatus::stopReasonToString(StopReason reason) {
     switch (reason) {
-        case StopReason::Converged: return "Converged";
-        case StopReason::MaxIterations: return "MaxIterations";
-        case StopReason::MaxTime: return "MaxTime";
-        case StopReason::Diverged: return "Diverged";
-        case StopReason::Unknown: return "Unknown";
+        case StopReason::Converged:        return "Converged";
+        case StopReason::MaxIterations:    return "MaxIterations";
+        case StopReason::MaxTime:          return "MaxTime";
+        case StopReason::Diverged:         return "Diverged";
+        case StopReason::NumericalFailure: return "NumericalFailure";
+        case StopReason::Unknown:          return "Unknown";
         default: throw std::invalid_argument("Unknown StopReason.");
     }
 }
 
 OptStatus::StopReason OptStatus::stringToStopReason(const std::string& name) {
-    if (name == "Converged") return StopReason::Converged;
-    if (name == "MaxIterations") return StopReason::MaxIterations;
-    if (name == "MaxTime") return StopReason::MaxTime;
-    if (name == "Diverged") return StopReason::Diverged;
-    if (name == "Unknown") return StopReason::Unknown;
+    if (name == "Converged")         return StopReason::Converged;
+    if (name == "MaxIterations")     return StopReason::MaxIterations;
+    if (name == "MaxTime")           return StopReason::MaxTime;
+    if (name == "Diverged")          return StopReason::Diverged;
+    if (name == "NumericalFailure")  return StopReason::NumericalFailure;
+    if (name == "Unknown")           return StopReason::Unknown;
     throw std::invalid_argument("Invalid stop reason: " + name);
 }
-
-#include "OptStatus.hpp"
-#include "Utils.hpp"
 
 void OptStatus::setOptVector(const arma::vec& vec) {
     if (vec.n_elem == 0 || !vec.is_finite()) {

@@ -449,23 +449,18 @@ void LaplaceSimulator::solveAdjoint(const arma::mat& u, double tauPsi,
     adjointSolverFunc(u, tauPsi, dFdz, adjRes);
 }
 
-void LaplaceSimulator::evaluateGradient(const arma::vec& z, double tauPsi,
-                                        arma::vec& dFdz, double& adjRes)
+void LaplaceSimulator::evaluateGradient(const arma::vec& z,
+                                        double tauR,
+                                        double tauPsi,
+                                        arma::mat& u,
+                                        arma::vec& dFdz,
+                                        double& adjRes,
+                                        SolverStatus& status)
 {
-    // Resize gradient vector to match design dimension
-    dFdz.set_size(getDesignDim());
+    // Step 1: Solve primal PDE system at current z
+    solvePrimal(z, tauR, u, status);
 
-    // Allocate primal solution `u` with boundary padding
-    int M = getGridSize();
-    arma::mat u(M + 2, M + 2, arma::fill::zeros);
-
-    // Status object for primal solve
-    SolverStatus primalStatus;
-
-    // === Step 1: Solve primal PDE at current z ===
-    solvePrimal(z, /*tol=*/1e-9, u, primalStatus);
-
-    // === Step 2: Solve adjoint system using result u ===
+    // Step 2: Solve adjoint system using converged primal solution
     solveAdjoint(u, tauPsi, dFdz, adjRes);
 }
 
@@ -512,4 +507,9 @@ int LaplaceSimulator::getDesignDim() const {
 
 int LaplaceSimulator::getGridSize() const {
     return M_;
+}
+
+arma::mat LaplaceSimulator::createZeroState() const {
+    const int M = getGridSize();
+    return arma::mat(M + 2, M + 2, arma::fill::zeros);
 }

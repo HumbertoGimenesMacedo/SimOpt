@@ -4,12 +4,12 @@
 
 HistoryLogger::HistoryLogger(OptStatus& status, int maxIters)
     : status_(status), iterStart_(), maxIters_(maxIters) {
-    status_.fitnessHistory_.resize(maxIters_);
-    status_.gradNormHistory_.resize(maxIters_);
-    status_.timeHistory_.resize(maxIters_);
-    status_.solverCallsPerIter_.resize(maxIters_);
-    status_.adjointCallsPerIter_.resize(maxIters_);
-    status_.isHistoryEnabled_ = true;
+    status_.fitnessHistory.resize(maxIters_);
+    status_.gradNormHistory.resize(maxIters_);
+    status_.timeHistory.resize(maxIters_);
+    status_.solverCallsPerIter.resize(maxIters_);
+    status_.adjointCallsPerIter.resize(maxIters_);
+    status_.isHistoryEnabled = true;
 }
 
 void HistoryLogger::startTimer() {
@@ -17,26 +17,26 @@ void HistoryLogger::startTimer() {
 }
 
 void HistoryLogger::store(int k, double f, double gNorm, int primalCalls, int adjointCalls) {
-    status_.fitnessHistory_[k]         = f;
-    status_.gradNormHistory_[k]        = gNorm;
-    status_.solverCallsPerIter_[k]     = primalCalls;
-    status_.adjointCallsPerIter_[k]    = adjointCalls;
+    status_.fitnessHistory[k]         = f;
+    status_.gradNormHistory[k]        = gNorm;
+    status_.solverCallsPerIter[k]     = primalCalls;
+    status_.adjointCallsPerIter[k]    = adjointCalls;
 }
 
 void HistoryLogger::storeTime(int k) {
     double elapsed = std::chrono::duration<double>(
         std::chrono::steady_clock::now() - iterStart_).count();
-    status_.timeHistory_[k] = elapsed;
+    status_.timeHistory[k] = elapsed;
 }
 
 void HistoryLogger::trim(int finalK) {
     auto trimVec = [finalK](auto& vec) { vec.resize(finalK); };
 
-    trimVec(status_.fitnessHistory_);
-    trimVec(status_.gradNormHistory_);
-    trimVec(status_.timeHistory_);
-    trimVec(status_.solverCallsPerIter_);
-    trimVec(status_.adjointCallsPerIter_);
+    trimVec(status_.fitnessHistory);
+    trimVec(status_.gradNormHistory);
+    trimVec(status_.timeHistory);
+    trimVec(status_.solverCallsPerIter);
+    trimVec(status_.adjointCallsPerIter);
 }
 
 #endif // HISTORY

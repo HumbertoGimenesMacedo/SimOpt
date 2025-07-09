@@ -94,14 +94,39 @@ public:
                       arma::vec& dFdz, double& adjointResidual) override;
 
     /**
-     * @brief Compute adjoint-based gradient.
-     * @param z Design vector.
-     * @param tauPsi Tolerance for both primal and adjoint solves.
-     * @param dFdz Output gradient vector.
-     * @param adjointResidual Final adjoint residual.
+     * @brief Evaluate the gradient of the objective function for the Laplace model.
+     *
+     * Performs a full solve of the primal PDE system using `tauR` as the tolerance,
+     * and then solves the adjoint system using `tauPsi`. The resulting gradient is
+     * stored in `dFdz`, and `u` contains the final primal state. The adjoint residual
+     * norm is returned in `adjRes`, and the primal solver status is provided in `status`.
+     *
+     * @param[in]  z         Current design vector.
+     * @param[in]  tauR      Tolerance for the primal solver.
+     * @param[in]  tauPsi    Tolerance for the adjoint solver.
+     * @param[out] u         Primal solution (filled after primal solve).
+     * @param[out] dFdz      Gradient vector (filled after adjoint solve).
+     * @param[out] adjRes    Norm of the adjoint residual.
+     * @param[out] status    Status of the primal solve.
      */
-    void evaluateGradient(const arma::vec& z, double tauPsi,
-                          arma::vec& dFdz, double& adjointResidual) override;
+    void evaluateGradient(const arma::vec& z,
+                        double tauR,
+                        double tauPsi,
+                        arma::mat& u,
+                        arma::vec& dFdz,
+                        double& adjRes,
+                        SolverStatus& status) override;
+
+    /**
+     * @brief Creates a zero-initialized 2D primal state for the Laplace problem.
+     *
+     * This method returns a matrix of size \f$(M+2) \times (M+2)\f$, where \f$M\f$ is the
+     * number of interior points per dimension in the discretized domain.
+     * The extra 2 accounts for the Dirichlet boundary conditions.
+     *
+     * @return arma::mat A zero-filled 2D matrix representing the initial state.
+     */
+    arma::mat createZeroState() const override;
     
     /**
      * @brief Sets the adjoint method used by the simulator (DIRECT or ITERATIVE).

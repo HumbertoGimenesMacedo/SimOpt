@@ -1,6 +1,8 @@
 #ifndef OPT_SETTINGS_HPP
 #define OPT_SETTINGS_HPP
 
+#include "Serializable.hpp"
+
 #include <armadillo>
 #include <stdexcept>
 #include <string>
@@ -26,9 +28,11 @@ enum class StepSizeStrategy {
  * @brief Stores the input configuration parameters for simulation-based optimization.
  *        Throws exceptions for invalid inputs. Should be configured before the optimization loop.
  */
-class OptSettings {
+class OptSettings : public Serializable {
     friend class InexactBFGSOptimizer;
+    friend class InexactGradientOptimizer;
     friend class SimulationBasedOptimizer;
+    friend class ExactGradientOptimizer;
 
     public:
         /**
@@ -202,25 +206,56 @@ class OptSettings {
          */
         double getStepSize() const;
 
-        // === JSON I/O ===
+        // === I/O ===
 
         /**
-         * @brief Save the optimization settings to a JSON file.
+         * @brief Export scalar configuration values to a CSV file.
          *
-         * @param filepath Path to the file where the settings will be saved.
-         * @throw std::runtime_error If the file cannot be opened.
+         * The file includes parameters such as initial step size, tolerances,
+         * and other optimization settings in a simple tabular format.
+         *
+         * @param path Output CSV file path (e.g., opt_settings.csv).
          */
-        void saveToJson(const std::filesystem::path& filepath) const;
+        void toCsv(const std::filesystem::path& path) const override;
 
         /**
-         * @brief Load optimization settings from a JSON file.
+         * @brief Export the full settings object to a JSON file.
          *
-         * @param filepath Path to the file from which settings will be loaded.
-         * @return OptSettings The populated settings object.
-         * @throw std::runtime_error If the file cannot be opened or JSON is invalid.
+         * Includes all scalar fields and the initial vector \f$ \mathbf{z}_0 \f$.
+         *
+         * @param path Output JSON file path (e.g., settings.json).
          */
-        static OptSettings loadFromJson(const std::filesystem::path& filepath);
+        void toJson(const std::filesystem::path& path) const override;
 
+        /**
+         * @brief Load the full settings object from a JSON file.
+         *
+         * Reconstructs all scalar fields and the initial vector \f$ \mathbf{z}_0 \f$.
+         *
+         * @param path Input JSON file path (e.g., settings.json).
+         */
+        void fromJson(const std::filesystem::path& path) override;
+
+        /**
+         * @brief Write a human-readable summary of the settings to a TXT file.
+         *
+         * Includes key parameters with aligned labels and scientific notation.
+         *
+         * @param path Output TXT file path (e.g., settings.txt).
+         */
+        void toTxt(const std::filesystem::path& path) const override;
+
+        /**
+         * @brief Save all outputs (CSV, JSON, TXT) to the appropriate folders.
+         *
+         * This method delegates to `toCsv`, `toJson`, and `toTxt`.
+         *
+         * @param csvFolder Folder for CSV output (e.g., /csv).
+         * @param metadataFolder Folder for metadata (e.g., /metadata).
+         */
+        void toAll(const std::filesystem::path& csvFolder,
+                const std::filesystem::path& metadataFolder) const override;
+   
         /**
          * @brief Convert the step size strategy to a string.
          *
