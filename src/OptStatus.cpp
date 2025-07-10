@@ -167,7 +167,7 @@ void OptStatus::fromJson(const std::filesystem::path& filepath) {
 void OptStatus::toAll(const std::filesystem::path& csvFolder,
                       const std::filesystem::path& metadataFolder) const {
     // === Save CSV (includes history if enabled) ===
-    toCsv(csvFolder / "opt_status.csv");
+    toCsv(csvFolder / "status.csv");
 
     // === Save metadata: human-readable + full JSON ===
     toTxt(metadataFolder / "status.txt");

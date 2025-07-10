@@ -1,5 +1,6 @@
 #include "LaplaceSimulator.hpp"
 #include "ExactGradientOptimizer.hpp"
+#include "InexactBFGSOptimizer.hpp"
 #include "OutputManager.hpp"
 #include "OptSettings.hpp"
 #include "OptStatus.hpp"
@@ -21,19 +22,26 @@ int main() {
     OptSettings settings(z0, t);  // Uses constant step size constructor
 
     // --- Create optimizer and status ---
-    ExactGradientOptimizer optimizer(simulator, settings);
+    InexactBFGSOptimizer optimizer(simulator, settings);
     OptStatus status;
 
     // --- Run optimization ---
     optimizer.optimize(status);
 
-    // --- Register outputs ---
-    OutputManager outputManager("outputs");
+    // --- Output manager with experiment name ---
+    OutputManager outputManager("outputs", "laplace_test_M" + std::to_string(M));
+
+    // --- Register data for export ---
     outputManager.registerObject(OutputRole::Input, std::make_shared<OptSettings>(settings));
     outputManager.registerObject(OutputRole::Output, std::make_shared<OptStatus>(status));
-    outputManager.saveAll();
 
-    // --- Print summary to console ---
+    // --- Save files and generate plots ---
+    outputManager.saveAll();
+    outputManager.generatePlotInfo();
+    outputManager.runPostProcessing();
+    outputManager.generateMarkdownReport();
+
+    // --- Print final summary to console ---
     std::cout << status;
 
     return 0;

@@ -22,22 +22,28 @@ enum class OutputRole {
  * @brief Manages the saving of optimization inputs/outputs and metadata.
  *
  * This class coordinates the saving of all registered Serializable objects
- * into a timestamped directory structure, including CSV, JSON, and TXT formats.
- * It can also trigger optional post-processing such as plotting.
+ * into a structured directory hierarchy based on experiment name and timestamp.
+ * It also provides hooks for optional post-processing.
  */
 class OutputManager {
 public:
     /**
-     * @brief Construct the OutputManager with a base output folder.
+     * @brief Construct the OutputManager with a base output folder and experiment name.
      *
-     * @param baseFolder Root folder where timestamped subfolders will be created.
+     * This will create output directories in the form:
+     *   - <baseFolder>/<folderName>/<timestamp>/input/
+     *   - <baseFolder>/<folderName>/<timestamp>/output/
+     *   - (optionally) plots/ and logs/
+     *
+     * @param baseFolder Root directory for all outputs (e.g., "outputs/").
+     * @param folderName User-defined experiment name (e.g., "experiment_energy").
      */
-    explicit OutputManager(std::filesystem::path baseFolder);
+    OutputManager(std::filesystem::path baseFolder, std::string folderName);
 
     /**
      * @brief Register a Serializable object to be saved under the given role.
      *
-     * The same role may be registered with multiple objects.
+     * Multiple objects can be registered under the same role.
      *
      * @param role Functional role (Input or Output).
      * @param object Shared pointer to a Serializable object.
@@ -45,45 +51,88 @@ public:
     void registerObject(OutputRole role, std::shared_ptr<Serializable> object);
 
     /**
-     * @brief Save all registered objects to disk using a timestamped folder structure.
+     * @brief Save all registered objects to disk using the prepared folder structure.
      *
-     * Output is saved to:
-     *   - <baseFolder>/<timestamp>/input/
-     *   - <baseFolder>/<timestamp>/output/
-     *
-     * JSON, CSV, and TXT will be used if implemented by the Serializable object.
+     * Each registered Serializable object will be saved into its corresponding
+     * subdirectory (input/ or output/), with full support for CSV, JSON, and TXT.
      */
     void saveAll() const;
 
     /**
-     * @brief Trigger a post-processing script (e.g., plotting) after saving.
+     * @brief Trigger post-processing after saving, such as external plotting scripts.
      *
-     * This is optional and can be skipped if post-processing is not required.
+     * This method is optional and is meant for user-defined actions after a save.
      */
     void runPostProcessing() const;
 
     /**
      * @brief Get the full path to the current timestamped output folder.
+     *
+     * @return Absolute path to the folder (e.g., outputs/experiment_name/20250710_135502/)
      */
     const std::filesystem::path& getTimestampedFolder() const;
 
+    /**
+     * @brief Generate a configuration file for Python-based post-processing plots.
+     *
+     * This method writes a `plot_info.txt` file inside the `plots/` subfolder of the
+     * current timestamped run directory. The file defines how Python should construct
+     * plots using data from `output/status.csv`.
+     *
+     * Plot definitions include Fitness, Gradient Norm, Time, Solver Calls, and Adjoint Calls,
+     * all plotted against iteration count. Additional metadata from OptSettings is also included.
+     *
+     * This method is only active when compiled with the `HISTORY` macro defined.
+     *
+     * @param settings The OptSettings object containing metadata for annotation.
+     */
+    void generatePlotInfo() const;
+
+    /**
+     * @brief Generates a Markdown report summarizing optimization settings, results, and plots.
+     *
+     * This function searches the internal registry for both an `OptSettings` and an `OptStatus` object.
+     * It then creates a `report.md` file inside the `plots/` subfolder of the current timestamped run.
+     *
+     * The report includes:
+     * - Optimization configuration (gradient tolerance, step strategy, etc.)
+     * - Final results (objective, gradient norm, iterations, residuals, etc.)
+     * - Design vectors: initial (\f$\mathbf{z}_0\f$) and optimized (\f$\mathbf{z}^*\f$), in scientific notation
+     * - Links to generated plots (only shown if history is enabled)
+     *
+     * @note Requires that both `OptSettings` and `OptStatus` are registered in the internal registry.
+     * If either is missing, the function exits early with a warning.
+     *
+     * @warning Assumes `plotsFolder_` has already been initialized correctly via `saveAll()`.
+     */
+    void generateMarkdownReport() const;
+    
 private:
-    std::filesystem::path baseFolder_;
-    std::filesystem::path timestampedFolder_;
+    std::filesystem::path baseFolder_;     ///< Base path (e.g., "outputs/")
+    std::string folderName_;               ///< Name of the experiment (e.g., "laplace_test")
+    std::filesystem::path timestampedFolder_; ///< Full path to the current timestamped folder
+
     std::unordered_map<OutputRole, std::vector<std::shared_ptr<Serializable>>> registry_;
 
     /**
-     * @brief Create the timestamped output folder and input/output subfolders.
+     * @brief Create output directories for input, output, plots, and logs.
      */
     void createOutputFolders();
 
     /**
-     * @brief Convert the current time to a timestamp string (e.g., 20250709_163412).
+     * @brief Generate a timestamp string formatted as YYYYMMDD_HHMMSS.
+     *
+     * Used to name folders uniquely for each run.
+     *
+     * @return Timestamp string (e.g., "20250710_135502").
      */
     static std::string generateTimestamp();
 
     /**
-     * @brief Get the folder name (input/output) for the given OutputRole.
+     * @brief Get the folder name string corresponding to the OutputRole.
+     *
+     * @param role Input or Output
+     * @return Folder name string (e.g., "input" or "output")
      */
     static std::string getFolderName(OutputRole role);
 };
