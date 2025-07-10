@@ -305,6 +305,7 @@ void OutputManager::generateMarkdownReport() const {
     md << "\n---\n\n";
     md << "*📅 Report generated inside `" << plotFolder.string() << "`*\n";
 
+    
     md.flush();
     std::cout << "\033[1;33m📄  Markdown report saved to: " << reportPath << "\033[0m\n";
 }
