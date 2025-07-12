@@ -50,3 +50,30 @@ void Utils::validateIntVector(const std::vector<int>& vec, const std::string& na
         }
     }
 }
+
+arma::uvec Utils::hypercubeSample(int M, int nP, double L, bool shuffle) {
+    arma::uvec result(nP);
+
+    double dx = L / (M + 1);  // Grid spacing
+
+    for (int i = 0; i < nP; ++i) {
+        // Uniformly spaced point in [0, L], centered in each subinterval
+        double x = (i + 0.5) * (L / nP);
+
+        // High-precision index
+        double exactIndex = x / dx;
+
+        // Nearest integer grid index
+        int index = static_cast<int>(std::lround(exactIndex));
+
+        // Clamp to valid range
+        index = std::min(std::max(index, 0), M + 1);
+
+        result(i) = index;
+    }
+
+    if (shuffle)
+        result = arma::shuffle(result);
+
+    return result;
+}

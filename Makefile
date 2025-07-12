@@ -34,34 +34,38 @@ SOURCES := $(wildcard $(SRC_DIR)/*.cpp)
 OBJECTS := $(patsubst $(SRC_DIR)/%.cpp,$(BUILD_DIR)/%.o,$(SOURCES))
 TARGET := $(BIN_DIR)/main
 
-# === Test sources ===
-TEST_SOURCES := $(wildcard $(TEST_DIR)/*.cpp)
-TEST_OBJECTS := $(patsubst $(TEST_DIR)/%.cpp,$(BUILD_DIR)/%.test.o,$(TEST_SOURCES))
-TEST_EXEC := $(BIN_DIR)/tests
+# === Tests ===
+TEST_MAIN := $(BUILD_DIR)/test_main.test.o
+TEST_EXEC := $(BIN_DIR)/test_exec
 
 # === Experiments ===
 EXP_SOURCES := $(wildcard $(EXP_DIR)/main_*.cpp)
 EXP_BINS := $(patsubst $(EXP_DIR)/main_%.cpp,$(BIN_DIR)/experiment_%,$(EXP_SOURCES))
 
-# === Rules ===
+# === Default rule ===
 all: $(TARGET)
 
+# === Build main target ===
 $(TARGET): $(OBJECTS) | $(BIN_DIR)
 	$(CXX) $(CXXFLAGS) $^ -o $@ $(LIBS)
 
 $(BUILD_DIR)/%.o: $(SRC_DIR)/%.cpp | $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
-# === Tests ===
-tests: $(TEST_EXEC)
-	@echo "Running Catch2 tests... $(if $(TAG),[Tag: $(TAG)],[All tests])"
-	@$(TEST_EXEC) $(if $(TAG),"[$(TAG)]",) -s
+# === Build test main file ===
+$(TEST_MAIN): $(TEST_DIR)/main.cpp | $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) -DUNIT_TESTING -c $< -o $@
 
-$(TEST_EXEC): $(TEST_OBJECTS) $(filter-out $(BUILD_DIR)/main.o, $(OBJECTS)) | $(BIN_DIR)
-	$(CXX) $(CXXFLAGS) $^ -o $@ $(LIBS)
-
+# === Build individual test file ===
 $(BUILD_DIR)/%.test.o: $(TEST_DIR)/%.cpp | $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) -DUNIT_TESTING -c $< -o $@
+
+# === Run test for single file with optional TAG ===
+test: $(TEST_MAIN) $(BUILD_DIR)/$(FILE).test.o $(filter-out $(BUILD_DIR)/main.o, $(OBJECTS)) | $(BIN_DIR)
+	@echo "🔍 Building test: $(FILE).cpp"
+	$(CXX) $(CXXFLAGS) $^ -o $(TEST_EXEC) $(LIBS)
+	@echo "🚀 Running test with $(if $(TAG),tag '$(TAG)',all tags)"
+	@$(TEST_EXEC) $(if $(TAG),"[${TAG}]",) -s
 
 # === Experiments ===
 experiments: $(EXP_BINS)
@@ -87,4 +91,4 @@ $(BIN_DIR):
 clean:
 	@rm -rf $(BUILD_DIR) $(BIN_DIR)
 
-.PHONY: all clean tests experiments run_exp build_exp
+.PHONY: all clean test experiments run_exp build_exp

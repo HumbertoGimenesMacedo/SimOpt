@@ -10,6 +10,29 @@
  */
 class Utils {
 public:
+
+    /**
+     * @brief Selects nP evenly spaced grid indices over a 1D domain [0, L] using hypercube sampling.
+     *
+     * This method divides the domain [0, L] into nP equal subintervals and places a point
+     * at the center of each subinterval. Each center is mapped to the nearest grid index
+     * based on a uniform mesh with spacing dx = L / (M + 1). The resulting indices are clamped
+     * to the valid range [0, M + 1].
+     *
+     * Example:
+     * - For M = 4, nP = 2, L = 1.0, and shuffle = false:
+     *   - Grid: x = [0.0, 0.2, 0.4, 0.6, 0.8, 1.0]
+     *   - Sample midpoints: [0.25, 0.75]
+     *   - Mapped indices: [1, 4]
+     *
+     * @param M       Number of interior grid points (grid has M + 2 total points).
+     * @param nP      Number of points to sample.
+     * @param L       Length of the domain [0, L].
+     * @param shuffle Whether to randomly shuffle the sampled indices.
+     * @return arma::uvec Vector of sampled grid indices (size nP).
+     */
+    static arma::uvec hypercubeSample(int M, int nP, double L, bool shuffle = false);
+
     /**
      * @brief Compare two double values within a given tolerance.
      * 
