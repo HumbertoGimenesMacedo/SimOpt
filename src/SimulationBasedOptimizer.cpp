@@ -20,10 +20,15 @@ SimulationBasedOptimizer<StateType>::SimulationBasedOptimizer(Simulator<StateTyp
     }
 
     // Default decay for primal solver tolerance loglog, log
-    primalToleranceDecay  = DecayFunctions::logLogDecay(1e5);
+    //primalToleranceDecay  = DecayFunctions::logLogDecay(1e5);
     // Default decay for adjoint solver tolerance
-    adjointToleranceDecay = DecayFunctions::logDecay(1e-4); //ODE
+   // adjointToleranceDecay = DecayFunctions::logDecay(1e-6); //ODE
     // adjointToleranceDecay = DecayFunctions::logDecay(1.0);// Lapla
+
+    
+
+    setPrimalToleranceDecay(DecayFunctions::logLogDecay(1e5));
+    setAdjointToleranceDecay(DecayFunctions::logDecay(1e-6));
 
     const int M = simulator.getGridSize();  // Assumed to exist
     const int N = (M + 2) * (M + 2);
@@ -36,6 +41,17 @@ SimulationBasedOptimizer<StateType>::SimulationBasedOptimizer(Simulator<StateTyp
     // Default decay for adjoint solver tolerance
    // adjointToleranceDecay = DecayFunctions::exponentialDecay();
 }
+
+template <typename StateType>
+void SimulationBasedOptimizer<StateType>::setPrimalToleranceDecay(const std::function<double(int)>& decayFunc) {
+    primalToleranceDecay = decayFunc;
+}
+
+template <typename StateType>
+void SimulationBasedOptimizer<StateType>::setAdjointToleranceDecay(const std::function<double(int)>& decayFunc) {
+    adjointToleranceDecay = decayFunc;
+}
+
 
 template class SimulationBasedOptimizer<arma::mat>;
 template class SimulationBasedOptimizer<arma::vec>;

@@ -57,6 +57,9 @@ void ExactGradientOptimizer<StateType>::optimize(OptStatus& status)  {
         logger.computeObjective(f, u, z, this->simulator_);
         logger.store(k, f, gradNorm, 1, 1);
 
+         std::cout << "Iteration " << k 
+         << " GradNorm = " << gradNorm << "\n";
+
         // --- Check convergence ---
         if (this->checkConvergence(gradNorm, gradNorm0, k, globalStartTime, status, logger)) {
 

@@ -161,12 +161,77 @@ void SecondOrderSimulator::evaluateObjective(const arma::vec& u, const arma::vec
 
     // Add regularization on z(0)
     f += lambda_ * std::pow(z(0) - 1.0, 2);
+
+      // === Conditioning penalty ===
+    const double a = z(0) * invDxSquare_;
+    const double b = z(1) * inv2Dx_;
+    const double c = z(2);
+
+    const double aBar = a - b;
+    const double bBar = c - 2.0 * a;
+    const double cBar = a + b;
+
+    double dominanceGap = std::abs(aBar) + std::abs(cBar) - std::abs(bBar);
+    if (dominanceGap > 0.0) {
+        // Penalize when bBar is not dominant
+        const double penaltyWeight = 100.0; // Tune this factor
+        f += penaltyWeight * std::pow(dominanceGap, 2);
+    }
 }
+/*
+void SecondOrderSimulator::solvePrimal(const arma::vec& z, double tol,
+                                       arma::vec& u, SolverStatus& status)
+{
+    const int M = M_;  // Assuming M_ is the number of interior points
+    u.set_size(M + 2);
+    //u.zeros();
+
+    // Compute stencil coefficients
+    const double a = z(0) / dxSquare_;
+    const double b = z(1) / (2.0 * dx_);
+    const double c = z(2);
+
+    const double aBar = a - b;
+    const double bBar = c - 2.0 * a;
+    const double cBar = a + b;
+
+    // Build RHS vector b
+    arma::vec bVec(M);
+    for (int i = 0; i < M; ++i) {
+        double xi = x_(i + 1);  // x1 to xM
+        bVec(i) = z(3) + z(4) * xi + z(5) * xi * xi;
+    }
+
+    // Solve interior system with GMRES
+    arma::vec u_interior;
+    double finalResidual = 0.0;
+    const int maxRestart = 10000;
+
+    LinearAlgebra::gmres1D(bVec, tol,0, maxRestart,
+                           u_interior, finalResidual, aBar, bBar, cBar);
+
+    // Set boundary conditions
+    u(0) = z(6);
+    u.tail(1) = z(7);
+    u.subvec(1, M) = u_interior;
+
+    // Fill solver status
+    status.setStopReason(SolverStatus::StopReason::Converged);
+    status.setValidSolution(true);
+    status.setIsConverged(true);
+    status.setFinalResidualNorm(finalResidual);
+
+    //std::cout << "[SecondOrderSimulator] Primal solve complete. Final residual: " << finalResidual << std::endl;
+}*/
 
 
 void SecondOrderSimulator::solvePrimal(const arma::vec& z, double tol,
                                        arma::vec& u, SolverStatus& status) {
-
+     /*                                std::cout << "z = [ ";
+       for (arma::uword i = 0; i < z.n_elem; ++i) {
+           std::cout << std::fixed << std::setprecision(16) << z(i) << " ";
+      }
+       std::cout << "]\n";*/
     // === [1] Set boundary conditions ===
     phi_(0)      = z(6);      // Left BC
     phi_(P_ - 1) = z(7);      // Right BC
@@ -188,14 +253,18 @@ void SecondOrderSimulator::solvePrimal(const arma::vec& z, double tol,
 
     // === [2b] Compute relaxation factor ===
     const double rho_J = std::abs((aBar + cBar) / std::abs(bBar)) * spectralFactor_;
-    //double r           = 2.0 / (1.0 + std::sqrt(1.0 - rho_J * rho_J));
-    double r;
-    if (rho_J >= 1.0) {
-        r = 1.98; // e.g., 1.5 or configurable
-       // std::cerr << "[Warning] rho_J = " << rho_J << " >= 1.0, setting r = " << r << '\n';
-    } else {
+     double r;
+   if (rho_J < 1.0) {
         r = 2.0 / (1.0 + std::sqrt(1.0 - rho_J * rho_J));
-}
+    } else {
+        const double alpha = 0.2;
+        const double beta  = 0.8;
+        r = 1.0 + alpha / (rho_J + beta);
+    //    std::cerr << "[Info] rho_J = " << rho_J 
+      //          << " >= 1.0, using empirical r = " << r << '\n';
+    }
+  //  double r = 2.08188 - 2.52909 / std::pow(static_cast<double>(M_), 0.59664);
+//r = std::clamp(r, 1.0, 1.99);  // prevent overshooting near 2
     double invB  = r / bBar;
 
     // === [2c] RHS coefficients ===
@@ -227,11 +296,13 @@ void SecondOrderSimulator::solvePrimal(const arma::vec& z, double tol,
 
         // === [3] Compute residual norm ===
         residualNorm = arma::norm(lPhi_, 2);
-        //std::cout << "Iteration " << iter << ", residualNorm = " << residualNorm << "\n";
+       // std::cout << "Iteration " << iter << ", residualNorm = " << residualNorm << "\n";
 
         // === [3a] Divergence check ===
         if (!std::isfinite(residualNorm) || residualNorm > 1e20) {
             u.set_size(P_);
+          //  std::cout << "entrei aqui " << iter << ", residualNorm = " << residualNorm << "\n";
+            
             u.fill(std::numeric_limits<double>::quiet_NaN());
             status.setStopReason(SolverStatus::StopReason::DivergedResidual);
             status.setNumIterations(iter);
@@ -261,7 +332,7 @@ void SecondOrderSimulator::solvePrimal(const arma::vec& z, double tol,
 
         if (stagnationCount >= MAX_STAGNATION) {
             if (++reductionCount >= MAX_REDUCTIONS) {
-             //   std::cerr << "[Warning] Solver stagnated and reached max r reductions.\n";
+              //  std::cerr << "[Warning] Solver stagnated and reached max r reductions.\n";
                 status.setStopReason(SolverStatus::StopReason::Stagnation);
                 status.setValidSolution(true);
                 status.setIsConverged(false);
@@ -271,7 +342,7 @@ void SecondOrderSimulator::solvePrimal(const arma::vec& z, double tol,
             invB = r / bBar;              // update invB accordingly
             stagnationCount = 0;          // reset stagnation count after reduction
             bestResidual = std::numeric_limits<double>::infinity();  // reset tracking
-           // std::cerr << "[Info] Stagnation detected. Reducing r to " << r << "\n";
+         //   std::cerr << "[Info] Stagnation detected. Reducing r to " << r << "\n";
         }
 
         if (iter >= MAX_SOLVER_ITERATIONS) {
@@ -295,6 +366,7 @@ void SecondOrderSimulator::solvePrimal(const arma::vec& z, double tol,
     
     u = phi_;
 }
+
 /*
 void SecondOrderSimulator::solvePrimal(const arma::vec& z, double tol,
                                        arma::vec& u, SolverStatus& status) {
@@ -338,14 +410,27 @@ zHat /= zRefNorm;
     const double cBar = a + b;
 
     // Ensure diagonal dominance
-    if (std::abs(bBar) < (std::abs(aBar) + std::abs(cBar))) {
-        bBar = (std::abs(aBar) + std::abs(cBar)) * 1.05;
-        std::cerr << "[Correction] Adjusted bBar to enforce diagonal dominance: " << bBar << "\n";
-    }
+   // if (std::abs(bBar) < (std::abs(aBar) + std::abs(cBar))) {
+    //    bBar = (std::abs(aBar) + std::abs(cBar)) * 1.05;
+     //   std::cerr << "[Correction] Adjusted bBar to enforce diagonal dominance: " << bBar << "\n";
+   // }
 
     // === [2b] Compute relaxation factor ===
     const double rho_J = std::min(std::abs((aBar + cBar) / std::abs(bBar)) * spectralFactor_, 0.99);
-    double r           = 2.0 / (1.0 + std::sqrt(1.0 - rho_J * rho_J));
+   double r;
+    if (rho_J < 1.0) {
+        r = 2.0 / (1.0 + std::sqrt(1.0 - rho_J * rho_J));
+    } else {
+        const double alpha = 0.6;
+        const double beta  = 1.0;
+        r = 1.0 + alpha / (rho_J + beta);
+
+        std::cerr << "[Info] rho_J = " << rho_J 
+                << " >= 1.0, using empirical r = " << r << '\n';
+    }
+  //   double r = 2.08188 - 2.52909 / std::pow(static_cast<double>(M_), 0.59664);
+//r = std::clamp(r, 1.0, 1.99);  // prevent overshooting near 2
+    
     double invB  = r / bBar;
 
     // === [2c] RHS coefficients ===
@@ -498,8 +583,9 @@ void SecondOrderSimulator::solveAdjointDirect(const arma::vec& z,
 
     // === [6] Final gradient ===
     dFdz = -dRdzT * psi;
-    dFdz(0) += 2.0 * lambda_ * (z(0) - 1.0);
+    //dFdz(0) += 2.0 * lambda_ * (z(0) - 1.0);
 }
+
 
 void SecondOrderSimulator::solveAdjointIterative(const arma::vec& z,
                                                  const arma::vec& u,
@@ -552,22 +638,174 @@ void SecondOrderSimulator::solveAdjointIterative(const arma::vec& z,
     // === [6] Compute gradient ===
     dFdz = -dRdzT * psi;
     dFdz(0) += 2.0 * lambda_ * (z(0) - 1.0);
+
+    const double dominanceGap = std::abs(aBar) + std::abs(cBar) - std::abs(bBar);
+
+    if (dominanceGap > 0.0) {
+        const double penaltyWeight = 100.0;
+        const double gradPenalty = 2.0 * penaltyWeight * dominanceGap;
+
+        double sign_aBar = (aBar >= 0) ? 1.0 : -1.0;
+        double sign_cBar = (cBar >= 0) ? 1.0 : -1.0;
+        double sign_bBar = (bBar >= 0) ? 1.0 : -1.0;
+
+        // Derivatives of aBar, bBar, cBar w.r.t z0, z1, z2
+        const double daBar_dz0 = invDxSquare_;
+        const double daBar_dz1 = -inv2Dx_;
+        const double daBar_dz2 = 0.0;
+
+        const double dbBar_dz0 = -2.0 * invDxSquare_;
+        const double dbBar_dz1 = 0.0;
+        const double dbBar_dz2 = 1.0;
+
+        const double dcBar_dz0 = invDxSquare_;
+        const double dcBar_dz1 = inv2Dx_;
+        const double dcBar_dz2 = 0.0;
+
+        dFdz(0) += gradPenalty * (
+            sign_aBar * daBar_dz0
+        + sign_cBar * dcBar_dz0
+        - sign_bBar * dbBar_dz0
+        );
+
+        dFdz(1) += gradPenalty * (
+            sign_aBar * daBar_dz1
+        + sign_cBar * dcBar_dz1
+        - sign_bBar * dbBar_dz1
+        );
+
+        dFdz(2) += gradPenalty * (
+            sign_aBar * daBar_dz2
+        + sign_cBar * dcBar_dz2
+        - sign_bBar * dbBar_dz2
+        );
+    }
 }
 
-void SecondOrderSimulator::tridiagonalSolver(double aBar, double bBar, double cBar,
+/*
+void SecondOrderSimulator::solveAdjointIterative(const arma::vec& z,
+                                                 const arma::vec& u,
+                                                 double tauPsi,
+                                                 arma::vec& dFdz,
+                                                 double& adjRes)
+{
+    // === [1] Compute scaled coefficients ===
+    const double a = z(0) * invDxSquare_;
+    const double b = z(1) * inv2Dx_;
+    const double c = z(2);
+
+    const double aBar = a - b;
+    const double bBar = c - 2.0 * a;
+    const double cBar = a + b;
+
+    //std::cout << "aBar = " << aBar << ", bBar = " << bBar << ", cBar = " << cBar << "\n";
+
+
+    // === [2] Build dFdy vector at sampled points ===
+    arma::vec dFdy = arma::zeros(P_);
+    dFdy.elem(S_) = 2.0 * (u.elem(S_) - uRef_);
+
+    // === [3] Solve adjoint system interior using GMRES1D ===
+    arma::vec psi_interior;
+    double finalResidual = 0.0;
+    const int dummy_m = 0;
+    const int maxRestart = 10000;
+
+    LinearAlgebra::gmres1D(dFdy.subvec(1, M_), tauPsi, dummy_m, maxRestart,
+                           psi_interior, finalResidual, cBar, bBar, aBar);
+
+    adjRes = finalResidual;
+
+    // === [4] Assemble full adjoint vector including boundaries ===
+    arma::vec psi(P_, arma::fill::zeros);
+    psi.subvec(1, M_) = psi_interior;
+
+    psi(0)      = dFdy(0) - aBar * psi(1);
+    psi(P_ - 1) = dFdy(P_ - 1) - cBar * psi(P_ - 2);
+
+    // === [5] Compute Jacobian-transpose-vector product ===
+    arma::mat dRdzT(8, P_, arma::fill::zeros);
+    for (int j = 1; j <= M_; ++j) {
+        const double uj_minus = u(j - 1);
+        const double uj       = u(j);
+        const double uj_plus  = u(j + 1);
+        const double xj       = x_(j);
+        const double xj2      = xS_(j);
+
+        dRdzT(0, j) = (uj_plus - 2.0 * uj + uj_minus) * invDxSquare_;
+        dRdzT(1, j) = (uj_plus - uj_minus) * inv2Dx_;
+        dRdzT(2, j) = uj;
+        dRdzT(3, j) = -1.0;
+        dRdzT(4, j) = -xj;
+        dRdzT(5, j) = -xj2;
+    }
+
+    dRdzT(6, 0)      = -1.0;
+    dRdzT(7, P_ - 1) = -1.0;
+
+    // === [6] Compute gradient ===
+    dFdz = -dRdzT * psi;
+    dFdz(0) += 2.0 * lambda_ * (z(0) - 1.0);
+
+    const double dominanceGap = std::abs(aBar) + std::abs(cBar) - std::abs(bBar);
+
+    if (dominanceGap > 0.0) {
+        const double penaltyWeight = 100.0;
+        const double gradPenalty = 2.0 * penaltyWeight * dominanceGap;
+
+        double sign_aBar = (aBar >= 0) ? 1.0 : -1.0;
+        double sign_cBar = (cBar >= 0) ? 1.0 : -1.0;
+        double sign_bBar = (bBar >= 0) ? 1.0 : -1.0;
+
+        // Derivatives of aBar, bBar, cBar w.r.t z0, z1, z2
+        const double daBar_dz0 = invDxSquare_;
+        const double daBar_dz1 = -inv2Dx_;
+        const double daBar_dz2 = 0.0;
+
+        const double dbBar_dz0 = -2.0 * invDxSquare_;
+        const double dbBar_dz1 = 0.0;
+        const double dbBar_dz2 = 1.0;
+
+        const double dcBar_dz0 = invDxSquare_;
+        const double dcBar_dz1 = inv2Dx_;
+        const double dcBar_dz2 = 0.0;
+
+        dFdz(0) += gradPenalty * (
+            sign_aBar * daBar_dz0
+        + sign_cBar * dcBar_dz0
+        - sign_bBar * dbBar_dz0
+        );
+
+        dFdz(1) += gradPenalty * (
+            sign_aBar * daBar_dz1
+        + sign_cBar * dcBar_dz1
+        - sign_bBar * dbBar_dz1
+        );
+
+        dFdz(2) += gradPenalty * (
+            sign_aBar * daBar_dz2
+        + sign_cBar * dcBar_dz2
+        - sign_bBar * dbBar_dz2
+        );
+    }
+}*/
+
+/*void SecondOrderSimulator::tridiagonalSolver(double aBar, double bBar, double cBar,
                                              const arma::vec& dBar, double tol,
                                              arma::vec& sol, double& rb)
 {
     // === [1] Compute relaxation parameters for SOR ===
     const double rho_J = std::abs(aBar + cBar) / std::abs(bBar) * spectralFactor_;
     //const double r     = 2.0 / (1.0 + std::sqrt(1.0 - rho_J * rho_J));
-    double r;
-    if (rho_J >= 1.0) {
-    r = 1.98; // e.g., 1.5 or configurable
+     double r;
+   if (rho_J >= 1.0) {
+    r = 1.6; // e.g., 1.5 or configurable
     //std::cerr << "[Warning] rho_J = " << rho_J << " >= 1.0, setting r = " << r << '\n';
 } else {
     r = 2.0 / (1.0 + std::sqrt(1.0 - rho_J * rho_J));
 }
+   double r = 2.08188 - 2.52909 / std::pow(static_cast<double>(M_), 0.59664);
+r = std::clamp(r, 1.0, 1.99);  // prevent overshooting near 2
     const double invB  = r / bBar;
 
     // === [2] Extract raw pointers for efficiency ===
@@ -589,7 +827,7 @@ void SecondOrderSimulator::tridiagonalSolver(double aBar, double bBar, double cB
         // --- [4a] Compute residual: lY = A*y - dBar ---
         lYView = aBar * y0 + bBar * y1 + cBar * y2 - dBar;
         residualNorm = arma::norm(lYView, 2);
-        //std::cout << residualNorm << std::endl;
+        std::cout << residualNorm << std::endl;
         // --- [4b] Convergence check ---
         if (residualNorm < tol) {
             break;  // Stop without applying further corrections
@@ -605,6 +843,79 @@ void SecondOrderSimulator::tridiagonalSolver(double aBar, double bBar, double cB
     }
 
     // === [5] Output final residual norm and solution ===
+    rb  = residualNorm;
+    sol = y_;
+}*/
+
+void SecondOrderSimulator::tridiagonalSolver(double aBar, double bBar, double cBar,
+                                             const arma::vec& dBar, double tol,
+                                             arma::vec& sol, double& rb)
+{
+    const double rho_J = std::abs(aBar + cBar) / std::abs(bBar) * spectralFactor_;
+    
+    /*double r;
+    if (rho_J < 1.0) {
+        r = 2.0 / (1.0 + std::sqrt(1.0 - rho_J * rho_J));
+    } else {
+        const double alpha = 0.2;
+        const double beta  = 0.8;
+        r = 1.0 + alpha / (rho_J + beta);
+  //      std::cerr << "[Info] rho_J = " << rho_J 
+    //              << " >= 1.0, using empirical r = " << r << '\n';
+    }*/
+   double r = 2.08188 - 2.52909 / std::pow(static_cast<double>(M_), 0.59664);
+r = std::clamp(r, 1.0, 1.99);  // prevent overshooting near 2
+
+    double invB = r / bBar;
+
+    double* yPtr  = y_.memptr();
+    double* cPtr  = cTri_.memptr();
+    double* lYPtr = lY_.memptr();
+
+    arma::vec y0(yPtr,     M_, false, true);
+    arma::vec y1(yPtr + 1, M_, false, true);
+    arma::vec y2(yPtr + 2, M_, false, true);
+
+    arma::subview_col<double> lYView = lY_.subvec(1, M_);
+
+    double residualNorm = 0.0;
+    double bestResidual = std::numeric_limits<double>::infinity();
+    int stagnationCount = 0;
+    int reductionCount = 0;
+
+    for (int iter = 0; iter < MAX_SOLVER_ITERATIONS; ++iter) {
+        lYView = aBar * y0 + bBar * y1 + cBar * y2 - dBar;
+        residualNorm = arma::norm(lYView, 2);
+
+        if (residualNorm < tol) {
+            break;
+        }
+
+        if (residualNorm < bestResidual * IMPROV_THRESHOLD) {
+            bestResidual = residualNorm;
+            stagnationCount = 0;
+        } else {
+            stagnationCount++;
+        }
+
+        if (stagnationCount >= MAX_STAGNATION) {
+            if (++reductionCount >= MAX_REDUCTIONS) {
+                rb = residualNorm;
+                sol = y_;
+                return;
+            }
+            r = std::max(1.0, r * 0.98);
+            invB = r / bBar;
+            stagnationCount = 0;
+            bestResidual = std::numeric_limits<double>::infinity();
+        }
+
+        for (int j = 1; j <= M_; ++j) {
+            cPtr[j] = (-lYPtr[j] - aBar * cPtr[j - 1]) * invB;
+        }
+        cblas_daxpy(static_cast<int>(y_.n_elem), 1.0, cPtr, 1, yPtr, 1);
+    }
+
     rb  = residualNorm;
     sol = y_;
 }

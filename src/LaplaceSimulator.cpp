@@ -5,6 +5,7 @@ LaplaceSimulator::LaplaceSimulator(double L, int M, int p, AdjointMethod method)
     setDomainLength(L);
     setNumInteriorPoints(M);
     setPolynomialDegree(p);
+
     initialize();
 
     setAdjointMethod(method);
@@ -105,6 +106,7 @@ void LaplaceSimulator::generateCloud() {
         bins(0, i) = x_(i);       // left edge of bin i
         bins(1, i) = x_(i + 1);   // right edge of bin i
     }
+    
 
     // === [3] Randomly permute bin indices for Latin-Hypercube sampling ===
     arma::uvec idx = arma::linspace<arma::uvec>(0, M_, S);
@@ -153,7 +155,7 @@ void LaplaceSimulator::generateCloud() {
 
     // === [6] Evaluate the known analytic solution at each sample ===
     arma::vec values = analyticalSolution(points);
-
+ 
     // === [7] Map each sample back to its nearest grid index ===
     for (int k = 0; k < V * S; ++k) {
         double xs = points(0, k);
@@ -495,7 +497,7 @@ void LaplaceSimulator::setDomainLength(double L) {
     if (L <= 0.0 || !std::isfinite(L)) {
         throw std::invalid_argument("Domain length L must be positive and finite.");
     }
-    L_ = L;
+    this->L_ = L;
 }
 
 void LaplaceSimulator::setNumInteriorPoints(int M) {

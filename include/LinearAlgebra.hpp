@@ -231,6 +231,16 @@ public:
                             const std::function<void(const arma::vec&, arma::vec&)>& applyA,
                             const std::function<void(const arma::vec&, arma::vec&)>& applyPrecond,
                             double tol, double& projectedResidualOut);
+    
+     static   void primalSystemProduct(const arma::vec& x, arma::vec& y,
+                         double a, double b, double c);
+
+static void solveBidiagonalPreconditioner(const arma::vec& v, arma::vec& z,
+                                   double a, double b);
+
+static void gmres1D(const arma::vec& b, double tol, int dummy_m, int maxRestart,
+           arma::vec& x, double& finalResidual,
+           double a, double b_diag, double c);
 
 };
 

@@ -293,7 +293,7 @@ protected:
     arma::vec cTri_;  ///< Correction vector for the recurrence step in the tridiagonal solver (size M_ + 2)
     arma::vec lY_;    ///< Residual vector in the tridiagonal solver iterations (size M_ + 2)
 
-    double lambda_ = 100.0;  // Default weight
+    double lambda_ = 10.0;  // Default weight
 
      /**
      * @brief Function wrapper for the adjoint solver strategy.

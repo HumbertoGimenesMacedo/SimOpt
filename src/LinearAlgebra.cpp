@@ -574,3 +574,118 @@ void solveHessenbergLSQR(const arma::mat& H, double beta,
         }
     }
 }
+
+void LinearAlgebra::primalSystemProduct(const arma::vec& x, arma::vec& y,
+                                        double a, double b, double c)
+{
+    const int M = x.n_elem;
+    y.set_size(M);
+
+    // First row
+    y(0) = b * x(0) + c * x(1);
+
+    // Middle rows
+    for (int i = 1; i < M - 1; ++i) {
+        y(i) = a * x(i - 1) + b * x(i) + c * x(i + 1);
+    }
+
+    // Last row
+    y(M - 1) = a * x(M - 2) + b * x(M - 1);
+}
+
+void LinearAlgebra::solveBidiagonalPreconditioner(const arma::vec& v, arma::vec& z,
+                                                  double a, double b)
+{
+    const int M = v.n_elem;
+    z.set_size(M);
+    double r = 2.08188 - 2.52909 / std::pow(static_cast<double>(M), 0.59664);
+    // First element
+    z(0) = v(0) / b;
+
+    // Forward substitution
+    for (int i = 1; i < M; ++i) {
+        z(i) = (v(i) - r * a * z(i - 1)) / b;
+    }
+}
+
+void LinearAlgebra::gmres1D(const arma::vec& b, double tol, [[maybe_unused]] int dummy_m, int maxRestart,
+                          arma::vec& x, double& finalResidual,
+                          double a, double b_diag, double c)
+{
+    const int n = b.n_elem;
+    const int M = n;  // M = system size
+
+    const int min_m = 1;
+    const int max_m = 100;
+
+    x.zeros(n);
+
+    int m;
+    if (M <= 16) {
+        m = 1;
+    } else {
+        double base      = 0.2;
+        double weightM   = 0.05 * M;
+        double weightTol = 0.6 * std::sqrt(-std::log10(tol));
+
+        m = std::round(std::clamp(base + weightM + weightTol,
+                                  static_cast<double>(min_m),
+                                  static_cast<double>(max_m)));
+    }
+
+    arma::vec Ax;
+    primalSystemProduct(x, Ax, a, b_diag, c);
+
+    arma::vec residual = b - Ax;
+    double trueResidual = arma::norm(residual);
+    double prevResidual = trueResidual;
+
+    int iter = 0;
+    m = 30;
+    while (trueResidual > tol && iter < maxRestart) {
+        arma::vec z;
+        solveBidiagonalPreconditioner(residual, z, a, b_diag);
+
+        arma::mat Q, H;
+        int kArnold = 0;
+
+        arnoldi(z, m, Q, H, kArnold,
+            [&](const arma::vec& x_, arma::vec& y_) {
+                primalSystemProduct(x_, y_, a, b_diag, c);
+            },
+            [&](const arma::vec& v_, arma::vec& z_) {
+                solveBidiagonalPreconditioner(v_, z_, a, b_diag);
+            });
+
+        arma::vec baux = arma::zeros(kArnold + 1);
+        baux(0) = arma::norm(z);
+
+        arma::vec y;
+        arma::solve(y, H, baux);
+
+        x += Q.cols(0, kArnold - 1) * y;
+
+        primalSystemProduct(x, Ax, a, b_diag, c);
+        residual = b - Ax;
+        trueResidual = arma::norm(residual);
+        ++iter;
+
+        double drop = prevResidual / trueResidual;
+/*
+        if (M > 16) {
+            double looseness      = 1.0 + 4.0 / m;
+            double aggressiveness = 1.0 + 0.2 * m;
+            int deltaM = std::max(1, static_cast<int>(std::round(0.4 * m)));
+
+            if (drop < looseness && m + deltaM <= max_m) {
+                m += deltaM;
+            } else if (drop > aggressiveness && m - deltaM >= min_m) {
+                m -= deltaM;
+            }
+        }*/
+
+        prevResidual = trueResidual;
+    }
+
+    finalResidual = trueResidual;
+}

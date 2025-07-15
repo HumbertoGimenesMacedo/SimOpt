@@ -28,9 +28,9 @@ public:
 private:
     // === BFGS Parameters ===
     static constexpr double c1               = 1e-3;   ///< Armijo constant
-    static constexpr int    maxBadCurvature  = 30;     ///< Max bad curvature events
+    static constexpr int    maxBadCurvature  = 5;     ///< Max bad curvature events
     static constexpr double dampingMinFac    = 0.1;    ///< Minimum Powell damping
-    static constexpr double dampingMaxFac    = 0.20;   ///< Maximum Powell damping
+    static constexpr double dampingMaxFac    = 0.2;   ///< Maximum Powell damping
 
     
 };

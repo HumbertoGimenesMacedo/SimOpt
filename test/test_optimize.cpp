@@ -6,27 +6,38 @@
 #include "InexactBFGSOptimizer.hpp"
 #include "InexactGradientOptimizer.hpp"
 #include "SecondOrderSimulator.hpp"
+#include "ExactGradientOptimizer.hpp"
 #include "OutputManager.hpp"
+#include "LaplaceSimulator.hpp"
+
 
 TEST_CASE("Inexact BFGS on SecondOrderSimulator converges", "[second_order]") {
     const int M    = 32;
     const double L = 1.0;
     const int nP   = 8;
 
+
     // Create simulator
     SecondOrderSimulator sim(M, L, nP);
 
     // Initial random design in [-5, 5]
-   // arma::vec z0 = arma::vec{0.2, 9.25, 4.37, 0.26, 1.75, -5, 1, 0.5};
-arma::vec z0 = 5 * arma::randu<arma::vec>(8) - 5;
+   //arma::vec z0 = {0.1, -2.0, 7.0, 0.2, -0.4, 0.1, 0.0, -0.2};
+
+    arma::vec z0 = 5 * arma::randu<arma::vec>(8) - 5;
     // Optimization settings: z0 and step size
-    const double stepSize = 0.075 / nP;
+    const double stepSize = 0.075/ nP;
     OptSettings settings(z0, stepSize);
-    //settings.setTauRInit(1e-4);
-    //settings.setTauPsiInit(1e-4);
+    //settings.setGradTol(1e-4);
+   // settings.setTauPsiInit(1e-4);
+    //primalToleranceDecay  = DecayFunctions::logLogDecay(1e5); // Lapla
+     // adjointToleranceDecay = DecayFunctions::logDecay(1.0);// Lapla
 
     // Optimizer
     InexactBFGSOptimizer<arma::vec> optimizer(sim, settings);
+   // optimizer.setPrimalToleranceDecay(DecayFunctions::logPolyDecay(1e5, 0.01, 3.0));
+   //optimizer.setPrimalToleranceDecay(DecayFunctions::logLogDecay(1e5));
+    optimizer.setPrimalToleranceDecay(DecayFunctions::logLogDecay(1e5));
+    optimizer.setAdjointToleranceDecay(DecayFunctions::logDecay(1e-5));
     OptStatus status;
 
     // Output manager and registration
@@ -51,7 +62,44 @@ arma::vec z0 = 5 * arma::randu<arma::vec>(8) - 5;
     REQUIRE(status.getOptGradNorm() < settings.getGradTol());
 }
 
+TEST_CASE("Inexact BFGS on LaplaceSimulator converges", "[laplace]") {
+    int M    = 16;
+    double L = 1.0;
+    int p    = 2;  // Polynomial degree on boundary condition
 
+    // Create simulator
+    LaplaceSimulator sim(L, M, p);
+
+    // Initial random design in [-5, 5]
+    arma::vec z0 = 5 * arma::randu<arma::vec>(p + 1) - 5;  // z0 sized to match degree p
+
+    // Optimization settings: step size = 1.0 / (4 * (M + 1))
+    const double stepSize = 2.0 / (4.0 * (M + 1));
+    OptSettings settings(z0, stepSize);
+
+    // Optimizer
+    InexactBFGSOptimizer<arma::mat> optimizer(sim, settings);
+    optimizer.setPrimalToleranceDecay(DecayFunctions::logLogDecay(1e5));
+    optimizer.setAdjointToleranceDecay(DecayFunctions::logDecay(1e-5));
+
+    OptStatus status;
+
+    // Output manager
+    OutputManager output("outputs/", "laplace_bfgs_test");
+    output.registerObject(OutputRole::Input,  std::make_shared<OptSettings>(settings));
+
+    // Run optimization
+    optimizer.optimize(status);
+
+    output.registerObject(OutputRole::Output, std::make_shared<OptStatus>(status));
+
+    std::cout << status << "\n";
+    status.getOptVector().print("z* = ");
+
+    REQUIRE(status.getIsOptConverged());
+    REQUIRE(status.getOptGradNorm() < settings.getGradTol());
+    
+}
 
 TEST_CASE("Plot Analytical Solution: zRef vs optZ", "[plot]") {
     const int M  = 100;
@@ -62,7 +110,7 @@ TEST_CASE("Plot Analytical Solution: zRef vs optZ", "[plot]") {
 
     const arma::vec& zRef = sim.getZRef();
    // arma::vec optZ = {1.0000, -5.3152, -1.8755, 2.1369, -3.2019, -1.9936, 0.0023, -0.0027};
-arma::vec optZ = {
+/*arma::vec optZ = {
    1.0000,
   -8.3527,
    5.1360,
@@ -70,7 +118,18 @@ arma::vec optZ = {
   -3.6514,
   -2.3307,
   -0.0022,
-  -0.0162};
+  -0.0162};*/
+  arma::vec optZ = {
+    1.0000,
+   -4.2045,
+   -6.0917,
+    2.2275,
+   -2.9456,
+   -2.1325,
+    0.0045,
+    0.0014
+};
+
 
     const arma::vec& xGrid = sim.getGrid();
     arma::vec uRef(xGrid.n_elem), uOpt(xGrid.n_elem);
@@ -111,7 +170,7 @@ TEST_CASE("SecondOrderSimulator solvePrimal with custom z", "[solve_plot]") {
   const int M    = 16;
     const double L = 1.0;
     const int nP   = 8;
-    double solverTol =1e-10;
+    double solverTol =1e-8;
     // Create simulator
     SecondOrderSimulator sim(M, L, nP);
 
@@ -129,8 +188,10 @@ TEST_CASE("SecondOrderSimulator solvePrimal with custom z", "[solve_plot]") {
   -1.3387
 };*/
 //arma::vec z = { -0.0404340010176235, -1.5906555986443722, -0.5862774411111442 ,0.0303990062416238 ,-1.8667870930292727, -1.1120703529869871, -1.5866341352964703, -1.4995040233825625 };
-arma::vec z = { 0.0235830303305919, -1.4795820429320299, -0.4541928490339221 ,-0.0428997670827831, -1.9191870658781414 ,-1.1588398456661426, -1.5056199839721065 ,-1.7531092880326073 };
-  
+//arma::vec z = { 0.0235830303305919, -1.4795820429320299, -0.4541928490339221 ,-0.0428997670827831, -1.9191870658781414 ,-1.1588398456661426, -1.5056199839721065 ,-1.7531092880326073 };
+//  arma::vec z = {-0.1053642289830067, -4.2884063999867932, -1.1754588915516260 ,-0.0986428675187633, -4.7928488966272100, -2.8920853316606752, -4.0047616530385257 ,-4.0506568756263954 ,
+ //};
+ arma::vec z = { -0.0913308091015049, -4.3024428907066081, -1.1759998779373240, -0.0900981075860406, -4.7876010032039877, -2.8881389207624575, -3.9866675565286873, -4.0052979623187186 };
 z.print("z = ");
     arma::vec u;
     SolverStatus status;
@@ -180,8 +241,9 @@ TEST_CASE("SecondOrderSimulator tridiagonalSolver with specific z", "[trid]") {
   -1.5866,
   -1.4995};*/
 
-  arma::vec z =  {0.3205725897508740, -2.9865770870988251, 3.9538752200563776, 3.0705025931698011, 1.7810635089054461, -4.9828824928965219 ,0.2559330146197286 ,0.2711473261713117 };
+  //arma::vec z =  {0.3205725897508740, -2.9865770870988251, 3.9538752200563776, 3.0705025931698011, 1.7810635089054461, -4.9828824928965219 ,0.2559330146197286 ,0.2711473261713117 };
 
+ arma::vec z =  { -0.0875201831161396, -4.3322672339247887, -1.2116495756016998 ,-0.0661442176952287, -4.7786955259204555, -2.8860400328624838, -4.0120726661238457 ,-4.0881839893806458 };
 
 
     // Manually compute finite difference coefficients
@@ -215,3 +277,285 @@ TEST_CASE("SecondOrderSimulator tridiagonalSolver with specific z", "[trid]") {
 }
 
 
+TEST_CASE("primalSystemProduct matches explicit tridiagonal matrix product", "[primalSystemProduct]") {
+    const int M = 10;
+    const double a = -1.0;
+    const double b = 4.0;
+    const double c = -1.0;
+
+    arma::vec x = arma::randu<arma::vec>(M);
+    arma::vec y_custom, y_ref;
+
+    // Build explicit tridiagonal matrix A
+    arma::mat A = arma::zeros<arma::mat>(M, M);
+    A.diag(0).fill(b);
+    A.diag(-1).fill(a);
+    A.diag(1).fill(c);
+
+    // Reference result using explicit A
+    y_ref = A * x;
+
+    // Custom implementation result
+    LinearAlgebra::primalSystemProduct(x, y_custom, a, b, c);
+
+    // Print results for inspection
+    std::cout << "x = \n" << x.t() << std::endl;
+    std::cout << "y_ref (A * x) = \n" << y_ref.t() << std::endl;
+    std::cout << "y_custom (primalSystemProduct) = \n" << y_custom.t() << std::endl;
+
+    // Compare
+    double relativeError = arma::norm(y_custom - y_ref) / arma::norm(y_ref);
+    REQUIRE(relativeError < 1e-12);
+}
+
+TEST_CASE("solveBidiagonalPreconditioner solves scaled lower bidiagonal system exactly", "[solveBidiagonalPreconditioner]") {
+    const int M = 10;
+    const double a = -1.0;
+    const double b = 4.0;
+    const double r = 1.5;  // Relaxation factor
+
+    // Build explicit lower bidiagonal matrix M
+    arma::mat Mmat = arma::zeros<arma::mat>(M, M);
+    Mmat.diag(0).fill(b);
+    Mmat.diag(-1).fill(r * a);  // scaled lower diagonal
+
+    // Random right-hand side
+    arma::vec v = arma::randu<arma::vec>(M);
+    arma::vec z_custom, z_ref;
+
+    // Solve with custom preconditioner
+    LinearAlgebra::solveBidiagonalPreconditioner(v, z_custom, a, b);
+
+    // Reference solution via arma::solve
+    z_ref = arma::solve(Mmat, v);
+
+    // Print for inspection
+    std::cout << "v = \n" << v.t() << std::endl;
+    std::cout << "z_ref (arma::solve) = \n" << z_ref.t() << std::endl;
+    std::cout << "z_custom = \n" << z_custom.t() << std::endl;
+
+    double relativeError = arma::norm(z_custom - z_ref) / arma::norm(z_ref);
+    REQUIRE(relativeError < 1e-12);
+}
+
+TEST_CASE("gmres1D solves tridiagonal system accurately", "[gmres1D]") {
+    const int M = 10;
+    const double a = -1.0;
+    const double b_diag = 4.0;
+    const double c = -1.0;
+
+    // Build explicit tridiagonal matrix A
+    arma::mat A = arma::zeros<arma::mat>(M, M);
+    A.diag(0).fill(b_diag);
+    A.diag(-1).fill(a);
+    A.diag(1).fill(c);
+
+    // Random true solution
+    arma::vec x_true = arma::randu<arma::vec>(M);
+    arma::vec b = A * x_true;
+
+    // Solve with GMRES
+    arma::vec x_gmres;
+    double finalResidual = 0.0;
+    const double tol = 1e-10;
+    const int dummy_m = 0;
+    const int maxRestart = 100;
+
+    LinearAlgebra::gmres1D(b, tol, dummy_m, maxRestart, x_gmres, finalResidual, a, b_diag, c);
+
+    // Reference solution
+    arma::vec x_ref = arma::solve(A, b);
+
+    std::cout << "x_true = \n" << x_true.t();
+    std::cout << "x_gmres = \n" << x_gmres.t();
+    std::cout << "x_ref = \n" << x_ref.t();
+    std::cout << "finalResidual = " << finalResidual << std::endl;
+
+    double relativeError = arma::norm(x_gmres - x_ref) / arma::norm(x_ref);
+    REQUIRE(relativeError < 1e-8);
+}
+
+TEST_CASE("gmres1D stops within tolerance without excessive oversolving", "[gmres1D][residualControl]") {
+    const int M = 18;
+    const double a = -1.0;
+    const double b_diag = 4.0;
+    const double c = -1.0;
+
+    arma::vec x_true = arma::randu<arma::vec>(M);
+    arma::mat A = arma::zeros<arma::mat>(M, M);
+    A.diag(0).fill(b_diag);
+    A.diag(-1).fill(a);
+    A.diag(1).fill(c);
+
+    arma::vec b = A * x_true;
+    arma::vec x_gmres;
+    double finalResidual = 0.0;
+    const double tol = 1e-3;
+    const int dummy_m = 0;
+    const int maxRestart = 100;
+
+    LinearAlgebra::gmres1D(b, tol, dummy_m, maxRestart, x_gmres, finalResidual, a, b_diag, c);
+
+    std::cout << "finalResidual = " << finalResidual << std::endl;
+
+    // Assert residual within tolerance and not significantly smaller
+    REQUIRE(finalResidual <= tol);
+    REQUIRE(finalResidual > tol * 0.01);
+}
+
+TEST_CASE("SecondOrderSimulator::solvePrimal matches explicit matrix solution", "[solveP]") {
+    const int M = 10;
+    const double L = 1.0;
+    const int nP = 8;
+
+    SecondOrderSimulator sim(M, L, nP);
+    arma::vec z = arma::randu<arma::vec>(8);
+
+    arma::vec u_primal;
+    SolverStatus status;
+    const double tol = 1e-10;
+
+    sim.solvePrimal(z, tol, u_primal, status);
+
+    // === Recompute dx and dxSquared ===
+    const double dx = L / (M + 1);
+    const double dxSquared = dx * dx;
+
+    // === Rebuild coefficients ===
+    const double a = z(0) / dxSquared;
+    const double b = z(1) / (2.0 * dx);
+    const double c = z(2);
+
+    const double aBar = a - b;
+    const double bBar = c - 2.0 * a;
+    const double cBar = a + b;
+
+    // === Build explicit matrix A ===
+    arma::mat A = arma::zeros<arma::mat>(M, M);
+    A.diag(0).fill(bBar);
+    A.diag(-1).fill(aBar);
+    A.diag(1).fill(cBar);
+
+    // === Get grid from simulator ===
+    arma::vec xGrid = sim.getGrid();  // xGrid has M + 2 points
+
+    // === Build RHS ===
+    arma::vec bVec(M);
+    for (int i = 0; i < M; ++i) {
+        double xi = xGrid(i + 1);  // x1 to xM
+        bVec(i) = z(3) + z(4) * xi + z(5) * xi * xi;
+    }
+
+    // === Solve reference ===
+    arma::vec u_ref_interior = arma::solve(A, bVec);
+
+    // Assemble full solution with boundaries
+    arma::vec u_ref(M + 2, arma::fill::zeros);
+    u_ref(0) = z(6);
+    u_ref.subvec(1, M) = u_ref_interior;
+    u_ref(M + 1) = z(7);
+
+    // === Compare ===
+    double relativeError = arma::norm(u_primal - u_ref) / arma::norm(u_ref);
+    std::cout << "u_primal = " << u_primal.t();
+    std::cout << "u_ref    = " << u_ref.t();
+    std::cout << "relativeError = " << relativeError << std::endl;
+
+    REQUIRE(relativeError < 1e-10);
+}
+
+TEST_CASE("SecondOrderSimulator::solvePrimal does not oversolve", "[solvePrimal][over]") {
+    const int M = 20;
+    const double L = 1.0;
+    const int nP = 8;
+
+    SecondOrderSimulator sim(M, L, nP);
+    arma::vec z = arma::randu<arma::vec>(8);
+
+    arma::vec u;
+    SolverStatus status;
+    const double tol = 1e-5;
+
+    sim.solvePrimal(z, tol, u, status);
+
+    double finalResidual = status.getFinalResidualNorm();
+    std::cout << "Primal final residual = " << finalResidual << std::endl;
+
+    REQUIRE(finalResidual <= tol);
+    REQUIRE(finalResidual >= tol * 0.01);
+}
+
+TEST_CASE("SecondOrderSimulator adjoint direct vs iterative", "[new]") {
+    // === Problem setup ===
+    const int    M         = 16;
+    const double L         = 1.0;
+    const int    nP        = 10;
+    const double solverTol = 1e-9;
+    const double adjTol    = 1e-10;  // Tolerance for adjoint iterative solver
+    const double tol       = 1e-8;   // Tolerance for comparing gradients
+
+    SecondOrderSimulator sim(M, L, nP);
+
+    // Use zRef to ensure analytical solution is valid
+    const arma::vec z = sim.getZRef();
+
+    arma::vec u;
+    SolverStatus status;
+    sim.solvePrimal(z, solverTol, u, status);
+
+    REQUIRE(status.getIsConverged());
+
+    // === Adjoint via Direct method ===
+    arma::vec dFdz_direct;
+    sim.solveAdjointDirect(z, u, dFdz_direct);
+
+    // === Adjoint via Iterative method ===
+    arma::vec dFdz_iterative;
+    double adjRes = 0.0;
+    sim.solveAdjointIterative(z, u, adjTol, dFdz_iterative, adjRes);
+
+    // === Comparison ===
+    double diffNorm = arma::norm(dFdz_direct - dFdz_iterative, "inf");
+    std::cout << "Infinity norm difference between direct and iterative adjoint: "
+              << std::scientific << diffNorm << '\n';
+    std::cout << "Adjoint iterative final residual: " << std::scientific << adjRes << '\n';
+
+    for (arma::uword i = 0; i < z.n_elem; ++i) {
+        INFO("Index " << i
+             << ": Direct = " << dFdz_direct(i)
+             << ", Iterative = " << dFdz_iterative(i)
+             << ", Diff = " << std::abs(dFdz_direct(i) - dFdz_iterative(i)));
+        REQUIRE(dFdz_direct(i) == Approx(dFdz_iterative(i)).margin(tol));
+    }
+
+    REQUIRE(diffNorm < tol);
+}
+
+TEST_CASE("SecondOrderSimulator::solveAdjointIterative does not oversolve", "[new2]") {
+    const int M = 17;
+    const double L = 1.0;
+    const int nP = 8;
+    const double solverTol = 1e-9;
+    const double adjTol = 0.0039551505008149;//1e-2;
+
+    SecondOrderSimulator sim(M, L, nP);
+
+    //const arma::vec z = sim.getZRef();
+    
+    const arma::vec z = { 0.0989007611873695, -1.9972415992711370,7.0006840221736448, 0.2018599746147580, -0.3987191296670548, 0.1009115513769865, 0.0000656686866912, -0.1955436034555015};
+
+
+    arma::vec u;
+    SolverStatus status;
+    sim.solvePrimal(z, solverTol, u, status);
+    REQUIRE(status.getIsConverged());
+
+    arma::vec dFdz;
+    double adjRes = 0.0;
+    sim.solveAdjointIterative(z, u, adjTol, dFdz, adjRes);
+
+    std::cout << "Adjoint iterative final residual: " << std::scientific << adjRes << '\n';
+
+    REQUIRE(adjRes <= adjTol);
+    REQUIRE(adjRes >= adjTol * 0.01);
+}

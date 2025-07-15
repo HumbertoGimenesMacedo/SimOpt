@@ -38,6 +38,10 @@ public:
      */
     virtual void optimize(OptStatus& status) = 0; 
 
+    void setPrimalToleranceDecay(const std::function<double(int)>& decayFunc);
+void setAdjointToleranceDecay(const std::function<double(int)>& decayFunc);
+
+
 protected:
     Simulator<StateType>& simulator_;               ///< Reference to the simulator model.
     OptSettings settings_;               ///< Copy of the optimization settings.
@@ -137,10 +141,10 @@ protected:
         const OptSettings&              settings,
         double&                         adjointResidual)
     {
-      //  std::cout << "z = [ ";
-       // for (arma::uword i = 0; i < z.n_elem; ++i) {
+        //std::cout << "z = [ ";
+        //for (arma::uword i = 0; i < z.n_elem; ++i) {
         //    std::cout << std::fixed << std::setprecision(16) << z(i) << " ";
-       //}
+      // }
        // std::cout << "]\n";
         // === [1] Compute decay factors and initial tolerances ===
         const double primalTolDecay  = primalToleranceDecay(k);
@@ -181,17 +185,18 @@ protected:
             const int maxAdjointCalls = std::clamp(static_cast<int>(maxAdjointCallsPerIter_ * tauPsiRatio),
                                                 maxAdjointCallsPerIter_ / 2,
                                                 2 * maxAdjointCallsPerIter_);
-            //std::cout << maxAdjointCalls << std::endl;
+          //  std::cout << maxAdjointCalls << std::endl;
             // === [4] Inner Adjoint Loop ===
             adjointResidual = 0.0;
             do {
-              //  std::cout << "entrei solve adj" << std::endl;
+                //std::cout << "entrei solve adj" << std::endl;
                 simulator_.solveAdjoint(z, uBar, tauPsi, gradBar, adjointResidual);
-             //   std::cout << "tauPSi = " << tauPsi << " adjointResidual = " << adjointResidual << std::endl;
+               
                 ++adjointCalls;
-                //std::cout << "sai solve adj" << std::endl;
+              // std::cout << "sai solve adj" << std::endl;
                 gradBarNorm = arma::norm(gradBar, 2);
                 adjointResidualTarget = std::max(adjointTolDecay * gradBarNorm, toleranceFloor_);
+               // std::cout << "tauPSi = " << tauPsi << " adjointResidual = " << adjointResidual << " adjointTarget = " << adjointResidualTarget << std::endl;
                 tauPsi = adjointToleranceFactor  * adjointResidualTarget;
 
             } while (adjointResidual > adjointResidualTarget && adjointCalls < maxAdjointCalls);

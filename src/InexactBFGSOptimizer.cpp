@@ -58,10 +58,39 @@ void InexactBFGSOptimizer<StateType>::optimize(OptStatus& status) {
         int adjointCallsThisIter = 0;
 
         // === Inexact solve of primal and adjoint ===
-        this->solveInexactPrimalAndAdjoint(z, uBar, gradBar, gradBarNorm, solverStatus,
+        bool primalSuccess = this->solveInexactPrimalAndAdjoint(z, uBar, gradBar, gradBarNorm, solverStatus,
                                      solverCallsThisIter, adjointCallsThisIter,
                                      k, gradBarNormPrev,
                                      this->settings_, adjointResidual);
+        
+         if (!primalSuccess) {
+            // Mark stop reason and convergence
+            status.setOptStopReason(OptStatus::StopReason::PrimalFailure);
+            status.setIsOptConverged(false);
+            
+            // Final state info
+            status.optIterations = k;
+            status.optTime = std::chrono::duration<double>(
+                SimulationBasedOptimizer<StateType>::Clock::now() - globalStartTime
+            ).count();
+            
+            status.optVector = z;
+            status.optGradNorm = std::numeric_limits<double>::quiet_NaN();
+            status.optValue = std::numeric_limits<double>::quiet_NaN();
+            status.algorithmType = OptStatus::AlgorithmType::Inexact;
+            status.finalResidualNorm = solverStatus.getFinalResidualNorm();
+            status.finalAdjointResidual = adjointResidual;
+
+            logger.storeTime(k);
+            logger.store(k,
+                        std::numeric_limits<double>::quiet_NaN(),  // objective
+                        std::numeric_limits<double>::quiet_NaN(),  // grad norm
+                        1,                                         // solver calls
+                        0);                                        // adjoint calls
+            logger.trim(k + 1);
+
+            return;
+        }
         
         std::cout << "Iteration " << k 
          << " GradNorm = " << gradBarNorm << "\n";
@@ -88,10 +117,11 @@ void InexactBFGSOptimizer<StateType>::optimize(OptStatus& status) {
             double sy   = arma::dot(s, y);
             double yHy  = arma::dot(y, H * y);
             double ratio = sy / yHy;
+            //std::cout << "[Debug] Iter " << k << ": s^T y = " << sy << "\n";
 
             double fac = dampingMinFac + (dampingMaxFac - dampingMinFac)
                          * std::pow(1.0 - std::clamp(ratio, 0.0, 1.0), 2.0);
-
+                
             if (sy < fac * yHy) {
                 double theta = ((1.0 - fac) * yHy) / (yHy - sy);
                 y = theta * y + (1.0 - theta) * H * y;
@@ -117,17 +147,17 @@ void InexactBFGSOptimizer<StateType>::optimize(OptStatus& status) {
                     p = this->stepFunc_(k) * candidate_p * gradBarNorm / pNorm;
                     badCurvatureCount = 0;
                 } else {
-              //      std::cerr << "[Warning] Direction p failed descent check at iter " << k << ".\n";
+                    std::cerr << "[Warning] Direction p failed descent check at iter " << k << ".\n";
                     p = -this->stepFunc_(k) * gradBar;
                     ++badCurvatureCount;
                 }
             } else {
-              //  std::cerr << "[Warning] BFGS update skipped at iteration " << k
-              //            << " due to small or negative curvature (sy = " << sy << ").\n";
+                std::cerr << "[Warning] BFGS update skipped at iteration " << k
+                          << " due to small or negative curvature (sy = " << sy << ").\n";
                 ++badCurvatureCount;
 
                 if (badCurvatureCount >= maxBadCurvature) {
-              //      std::cerr << "[Info] Regularizing H due to repeated bad curvature.\n";
+                    std::cerr << "[Info] Regularizing H due to repeated bad curvature.\n";
                     H = I;
                     badCurvatureCount = 0;
                 }
