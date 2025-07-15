@@ -1,10 +1,14 @@
 #include "Simulator.hpp"
 
-void Simulator::computeFiniteDifferenceGradient(const arma::vec& z,
-                                                double eps,
-                                                double tauR,
-                                                arma::vec& dFdz,
-                                                const arma::vec* p) {
+template <typename StateType>
+void Simulator<StateType>::computeFiniteDifferenceGradient(
+    const arma::vec& z,
+    double eps,
+    double tauR,
+    arma::vec& dFdz,
+    const arma::vec* p
+)
+{
     const std::size_t n = z.n_elem;
 
     if (p == nullptr) {
@@ -16,7 +20,7 @@ void Simulator::computeFiniteDifferenceGradient(const arma::vec& z,
             zPlus(i)  += eps;
             zMinus(i) -= eps;
 
-            arma::mat uPlus, uMinus;
+            StateType uPlus, uMinus;
             SolverStatus statusPlus, statusMinus;
 
             solvePrimal(zPlus, tauR, uPlus, statusPlus);
@@ -34,7 +38,7 @@ void Simulator::computeFiniteDifferenceGradient(const arma::vec& z,
         arma::vec zPlus  = z + eps * (*p);
         arma::vec zMinus = z - eps * (*p);
 
-        arma::mat uPlus, uMinus;
+        StateType uPlus, uMinus;
         SolverStatus statusPlus, statusMinus;
 
         solvePrimal(zPlus, tauR, uPlus, statusPlus);
@@ -47,3 +51,6 @@ void Simulator::computeFiniteDifferenceGradient(const arma::vec& z,
         dFdz(0) = (fPlus - fMinus) / (2.0 * eps);
     }
 }
+
+template class Simulator<arma::mat>;
+template class Simulator<arma::vec>;

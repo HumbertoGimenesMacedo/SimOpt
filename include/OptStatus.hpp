@@ -24,9 +24,16 @@
  * solver usage metrics, and experiment metadata. It supports serialization to JSON and CSV.
  */
 class OptStatus : public Serializable {
+        template <typename StateType>
         friend class InexactBFGSOptimizer;
+
+        template <typename StateType>
         friend class InexactGradientOptimizer;
+
+        template <typename StateType>
         friend class ExactGradientOptimizer;
+
+        template <typename StateType>
         friend class HistoryLogger;
 public:
     /** @brief Enum to represent the algorithm type used in optimization. */
@@ -43,6 +50,7 @@ public:
         MaxTime,           ///< Stopped due to exceeding time limit.
         Diverged,          ///< Stopped due to gradient norm becoming too large.
         NumericalFailure,  ///< Stopped due to NaN or Inf detected in state or gradient.
+        PrimalFailure,
         Unknown            ///< Stopped for an unspecified reason.
     };
 

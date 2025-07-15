@@ -232,3 +232,127 @@ TEST_CASE("Adjoint gradient vs. Finite Differences", "[1d_adjoint]") {
         REQUIRE(fd_dir(0) == Approx(adj_dir).margin(tol));
     }
 }
+
+TEST_CASE("SecondOrderSimulator tridiagonalSolver matches Armadillo solve", "[tridiag]") {
+    const int M = 32;       // Number of interior points
+    const double tol = 1e-10;
+
+    SecondOrderSimulator sim(M, 1.0, 5);  // nP = 5, L = 1.0 (arbitrary)
+    
+
+    // Random coefficients for diagonals
+    double aBar = 2.0;
+    double bBar = -5.0;
+    double cBar = 2.0;
+
+    // Generate random RHS (size M)
+    arma::vec dBar = arma::randu<arma::vec>(M);
+
+    // Solve with tridiagonalSolver
+    arma::vec solCustom;
+    double finalResNorm = 0.0;
+    sim.tridiagonalSolver(aBar, bBar, cBar, dBar, tol, solCustom, finalResNorm);
+
+    // Now build full matrix A for the same tridiagonal system (size M x M)
+    arma::mat A = arma::zeros<arma::mat>(M, M);
+    for (int i = 0; i < M; ++i) {
+        if (i > 0)
+            A(i, i - 1) = aBar;  // Lower diagonal
+        A(i, i) = bBar;          // Main diagonal
+        if (i < M - 1)
+            A(i, i + 1) = cBar;  // Upper diagonal
+    }
+
+
+    // Solve using Armadillo's solver
+    arma::vec solArma = arma::solve(A, dBar);
+
+    // Extract the interior points from solCustom (removing the zero-padding at boundaries)
+    arma::vec solCustomInterior = solCustom.subvec(1, M);
+
+    // Check norm of the difference
+    double diffNorm = arma::norm(solCustomInterior - solArma, "inf");
+    INFO("Infinity norm difference: " << std::scientific << diffNorm);
+    INFO("Final residual norm (custom solver): " << finalResNorm);
+
+    REQUIRE(diffNorm < 1e-8);
+}
+
+TEST_CASE("SecondOrderSimulator tridiagonalSolver reuses internal vectors correctly (full vector)", "[tridiag][warmstart]") {
+    const int M = 8;
+    const double tol = 1e-10;
+
+    SecondOrderSimulator sim(M, 1.0, 3);  // nP arbitrary
+
+    double aBar = 1.0;
+    double bBar = -4.0;
+    double cBar = 1.0;
+
+    arma::vec dBar = arma::randu<arma::vec>(M);
+
+    arma::vec sol1;
+    double resNorm1 = 0.0;
+
+    sim.tridiagonalSolver(aBar, bBar, cBar, dBar, tol, sol1, resNorm1);
+
+    std::cout << "\nFirst solve full solution:\n" << sol1.t();
+    std::cout << "First residual norm: " << resNorm1 << "\n";
+
+    arma::vec sol2;
+    double resNorm2 = 0.0;
+
+    sim.tridiagonalSolver(aBar, bBar, cBar, dBar, tol, sol2, resNorm2);
+
+    std::cout << "\nSecond solve full solution:\n" << sol2.t();
+    std::cout << "Second residual norm: " << resNorm2 << "\n";
+
+    REQUIRE(resNorm1 < tol);
+    REQUIRE(resNorm2 < tol);
+    REQUIRE(arma::approx_equal(sol1, sol2, "absdiff", 1e-12));
+}
+
+TEST_CASE("SecondOrderSimulator adjoint direct vs iterative", "[adjoint][compare]") {
+    // === Problem setup ===
+    const int    M         = 16;
+    const double L         = 1.0;
+    const int    nP        = 10;
+    const double solverTol = 1e-9;
+    const double adjTol    = 1e-10;  // Tolerance for adjoint iterative solver
+    const double tol       = 1e-8;   // Tolerance for comparing gradients
+
+    SecondOrderSimulator sim(M, L, nP);
+
+    // Use zRef to ensure analytical solution is valid
+    const arma::vec z = sim.getZRef();
+
+    arma::vec u;
+    SolverStatus status;
+    sim.solvePrimal(z, solverTol, u, status);
+
+    REQUIRE(status.getIsConverged());
+
+    // === Adjoint via Direct method ===
+    arma::vec dFdz_direct;
+    sim.solveAdjointDirect(z, u, dFdz_direct);
+
+    // === Adjoint via Iterative method ===
+    arma::vec dFdz_iterative;
+    double adjRes = 0.0;
+    sim.solveAdjointIterative(z, u, adjTol, dFdz_iterative, adjRes);
+
+    // === Comparison ===
+    double diffNorm = arma::norm(dFdz_direct - dFdz_iterative, "inf");
+    std::cout << "Infinity norm difference between direct and iterative adjoint: "
+              << std::scientific << diffNorm << '\n';
+    std::cout << "Adjoint iterative final residual: " << std::scientific << adjRes << '\n';
+
+    for (arma::uword i = 0; i < z.n_elem; ++i) {
+        INFO("Index " << i
+             << ": Direct = " << dFdz_direct(i)
+             << ", Iterative = " << dFdz_iterative(i)
+             << ", Diff = " << std::abs(dFdz_direct(i) - dFdz_iterative(i)));
+        REQUIRE(dFdz_direct(i) == Approx(dFdz_iterative(i)).margin(tol));
+    }
+
+    REQUIRE(diffNorm < tol);
+}

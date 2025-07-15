@@ -12,7 +12,7 @@
  * The objective is to match the simulated solution with a reference profile
  * obtained by evaluating an analytical solution (using zRef) at nP sampled points.
  */
-class SecondOrderSimulator : public Simulator {
+class SecondOrderSimulator : public Simulator<arma::vec>{
 public:
     /**
      * @brief Constructor for the 1D second-order simulator.
@@ -35,12 +35,7 @@ public:
      */
     void initialize() override;
 
-    /**
-     * @brief Create a zero-filled primal state of appropriate dimensions.
-     * 
-     * @return arma::mat A zero-initialized matrix for the primal solution.
-     */
-    arma::mat createZeroState() const override;
+    arma::vec createZeroState() const override;
 
     /**
      * @brief Solve the forward (primal) system using the current design vector.
@@ -51,7 +46,7 @@ public:
      * @param status Output: solver status and metadata.
      */
     void solvePrimal(const arma::vec& z, double tauR,
-                     arma::mat& u, SolverStatus& status) override;
+                     arma::vec& u, SolverStatus& status) override;
 
     /**
      * @brief Evaluates the objective function as the squared error at sampled points.
@@ -65,18 +60,24 @@ public:
      * @param z Design vector (not used in this method)
      * @param f Output: scalar objective value
      */
-    void evaluateObjective(const arma::mat& u, const arma::vec& z, double& f) const override;
+    void evaluateObjective(const arma::vec& u, const arma::vec& z, double& f) const override;
 
     /**
-     * @brief Solve the adjoint system and compute the gradient.
-     * 
-     * @param u               Primal solution (input).
-     * @param tauPsi          Adjoint solver tolerance.
-     * @param dFdz            Output: gradient of the objective w.r.t. design.
-     * @param adjointResidual Output: final residual norm from the adjoint solve.
+     * @brief Solves the adjoint system using the selected adjoint method (direct or iterative).
+     *
+     * This overload expects the primal solution `u` as a vector.
+     *
+     * @param z        Design parameter vector.
+     * @param u        Primal solution vector.
+     * @param tauPsi   Tolerance for the adjoint iterative solver (ignored in direct mode).
+     * @param dFdz     Output: computed gradient of the objective function w.r.t. design variables.
+     * @param adjRes   Output: residual of the adjoint system (set to -1 if direct method is used).
      */
-    void solveAdjoint(const arma::mat& u, double tauPsi,
-                      arma::vec& dFdz, double& adjointResidual) override;
+    void solveAdjoint(const arma::vec& z,
+                    const arma::vec& u,
+                    double tauPsi,
+                    arma::vec& dFdz,
+                    double& adjRes) override;
 
     /**
      * @brief Perform both primal and adjoint solves to compute the gradient.
@@ -89,13 +90,8 @@ public:
      * @param adjRes  Output: adjoint residual norm.
      * @param status  Output: solver status from the primal solve.
      */
-    void evaluateGradient(const arma::vec& z,
-                          double tauR,
-                          double tauPsi,
-                          arma::mat& u,
-                          arma::vec& dFdz,
-                          double& adjRes,
-                          SolverStatus& status) override;
+      void evaluateGradient(const arma::vec& z, double tauR, double tauPsi,
+                          arma::vec& u, arma::vec& dFdz, double& adjRes, SolverStatus& status) override;
 
     /**
      * @brief Get the number of design variables.
@@ -207,22 +203,63 @@ public:
                             arma::vec& dFdz,
                             double& adjRes);
 
+    /**
+     * @brief Solves a linear tridiagonal system using the SOR (Successive Over-Relaxation) method with boundary zero padding.
+     *
+     * This method solves a linear system \( A \mathbf{y} = \mathbf{d} \), where \( A \) is a tridiagonal matrix of size \( M \times M \)
+     * with constant coefficients:
+     * - Sub-diagonal: \( aBar \)
+     * - Main diagonal: \( bBar \)
+     * - Super-diagonal: \( cBar \)
+     *
+     * The right-hand side is given by `dBar` (size \( M \)), and the solution \( \mathbf{y} \) is embedded in a vector
+     * of size \( M + 2 \) (`sol`), where the first and last elements are always zero (zero boundary padding).
+     *
+     * Internally, the method applies the SOR iteration to the interior points (indices 1 to \( M \)), using:
+     * - A relaxation factor computed based on the spectral radius approximation.
+     * - Forward recurrence to compute corrections efficiently.
+     * - A residual norm check to stop when the 2-norm of the residual falls below the given tolerance `tol`.
+     *
+     * The method reuses internal preallocated working vectors (`y_`, `cTri_`, and `lY_`) to reduce allocation overhead across multiple calls.
+     *
+     * @param[in]  aBar  Constant coefficient for the sub-diagonal elements of \( A \).
+     * @param[in]  bBar  Constant coefficient for the main diagonal elements of \( A \).
+     * @param[in]  cBar  Constant coefficient for the super-diagonal elements of \( A \).
+     * @param[in]  dBar  Right-hand side vector of the system \( \mathbf{d} \), with size \( M \).
+     * @param[in]  tol   Convergence tolerance on the residual norm (2-norm of the residual vector).
+     * @param[out] sol   Output solution vector of size \( M + 2 \), containing:
+     *                   - Interior solution in indices 1 to \( M \).
+     *                   - Zero-padded boundaries at indices 0 and \( M + 1 \).
+     * @param[out] rb    Output final residual norm achieved upon convergence or maximum iterations.
+     *
+     * @note The maximum number of iterations is controlled by `MAX_SOLVER_ITERATIONS`.
+     *       If convergence is not achieved within this limit, the last computed solution is returned.
+     * @note The method assumes the solver-related working vectors have been properly initialized,
+     *       typically done in the class's `initialize()` method.
+     */
+    void tridiagonalSolver(double aBar, double bBar, double cBar,
+                        const arma::vec& dBar, double tol,
+                        arma::vec& sol, double& rb);
+    
+    /**
+     * @brief Sets the adjoint method strategy (Direct or Iterative).
+     *
+     * This binds the internal adjoint solver function pointer to the appropriate method.
+     *
+     * @param method The desired adjoint method (AdjointMethod::DIRECT or AdjointMethod::ITERATIVE).
+     */
+    void setAdjointMethod(AdjointMethod method);
+        
 protected:
-      // === Mesh and Domain ===
+    // === Mesh and Domain ===
 
-    int M_;           ///< Number of interior grid points (excluding boundaries)
-    int P_;           ///< Total number of grid points including boundaries (P = M + 2)
-    double L_;        ///< Length of the spatial domain [0, L]
-    int nP_;          ///< Number of points sampled from the domain for comparison with the reference
+    int    M_;     ///< Number of interior grid points (excluding boundaries)
+    int    P_;     ///< Total number of grid points including boundaries (P = M + 2)
+    double L_;     ///< Length of the spatial domain [0, L]
+    int    nP_;    ///< Number of points sampled from the domain for comparison with the reference
 
-    arma::vec x_;     ///< Spatial grid vector of size P, uniformly spaced in [0, L]
-    arma::vec xS_;    ///< Squared mesh points, i.e., x_i² for each grid point x_i
-
-    // === Reference Data ===
-
-    arma::vec zRef_;      ///< Reference design vector (size 8), used to compute target solution
-    arma::uvec S_;        ///< Indices of the sampled points within the grid (size nP_)
-    arma::vec refValues_; ///< Reference values at sampled locations (same size as S_)
+    arma::vec x_;  ///< Spatial grid vector of size P, uniformly spaced in [0, L]
+    arma::vec xS_; ///< Squared mesh points, i.e., \( x_i^2 \) for each grid point \( x_i \)
 
     // === Finite Difference Constants ===
 
@@ -231,25 +268,56 @@ protected:
     double invDxSquare_;  ///< Inverse of dx², commonly used in second derivative approximations
     double inv2Dx_;       ///< Inverse of 2·dx, commonly used in central difference gradients
 
-    // === Adjoint Method ===
+    // === Reference Data ===
 
-    AdjointMethod method_; ///< Method used to solve the adjoint system (e.g., ITERATIVE or ANALYTIC)
-
+    arma::vec zRef_;  ///< Reference design vector (size 8), used to compute target solution
+    arma::uvec S_;    ///< Indices of the sampled points within the grid (size nP_)
     arma::vec xRef_;  ///< Sampled spatial coordinates from the grid (subset of x_)
     arma::vec uRef_;  ///< Analytical reference values evaluated at xRef_ using zRef_
 
-    // === Solver Working Vectors ===
+    // === Adjoint Method Configuration ===
 
-    arma::vec phi_;    ///< Steady-state solution vector (primal state at convergence)
-    arma::vec lPhi_;   ///< Residual vector evaluated at phi_
-    arma::vec c_;      ///< Correction vector (used in iterative updates or defect correction)
+    AdjointMethod method_; ///< Method used to solve the adjoint system (e.g., ITERATIVE or ANALYTIC)
+
+    // === Primal Solver Working Vectors ===
+
+    arma::vec phi_;  ///< Steady-state solution vector (primal state at convergence)
+    arma::vec lPhi_; ///< Residual vector evaluated at phi_
+    arma::vec c_;    ///< Correction vector (used in iterative updates or defect correction)
 
     double spectralFactor_;  ///< Spectral factor cos(pi / (M + 1)), used for tuning SOR or preconditioners
 
-        // === Solver convergence parameters ===
+    // === Adjoint Iterative Solver Working Vectors ===
 
-    static constexpr double IMPROV_THRESHOLD     = 1.0 - 1e-4;  ///< Required improvement factor to reset stagnation
-    static constexpr int    MAX_STAGNATION       = 10;          ///< Max allowed iterations without significant improvement
-    static constexpr int    MAX_SOLVER_ITERATIONS = 1000000;        ///< Hard limit on solver iterations per call
+    arma::vec y_;     ///< Working vector used in the iterative tridiagonal solver (size M_ + 2)
+    arma::vec cTri_;  ///< Correction vector for the recurrence step in the tridiagonal solver (size M_ + 2)
+    arma::vec lY_;    ///< Residual vector in the tridiagonal solver iterations (size M_ + 2)
+
+    double lambda_ = 100.0;  // Default weight
+
+     /**
+     * @brief Function wrapper for the adjoint solver strategy.
+     * 
+     * Binds to either `solveAdjointDirect` or `solveAdjointIterative` depending on the configured method.
+     * Signature: (u, tauPsi, dFdz, adjRes)
+     */
+    std::function<void(const arma::vec& z,
+                   const arma::vec& u,
+                   double tauPsi,
+                   arma::vec& dFdz,
+                   double& adjRes)> adjointSolverFunc_;
+
+    // === Solver Convergence Parameters ===
+
+    static constexpr double IMPROV_THRESHOLD      = 1.0 - 1e-4; ///< Required improvement factor to reset stagnation
+    static constexpr int    MAX_STAGNATION        = 10;         ///< Max allowed iterations without significant improvement
+    static constexpr int    MAX_SOLVER_ITERATIONS = 10000000;    ///< Hard limit on solver iterations per call
+      static const int MAX_REDUCTIONS = 36;
+
+    double xScale_, xScaleSquare_;
+    arma::vec xNormalized_, xNormalizedSquared_;
+    double dxNormalized_, dxSquareNormalized_;
+
+
 };
 #endif // SECOND_ORDER_SIMULATOR_HPP

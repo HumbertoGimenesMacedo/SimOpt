@@ -16,6 +16,7 @@
  * This class encapsulates common elements needed for gradient-based optimization
  * over black-box simulators, such as step size control and optimization settings.
  */
+template <typename StateType>
 class SimulationBasedOptimizer {
     //friend class InexactBFGSOptimizer;
 public:
@@ -24,7 +25,7 @@ public:
      * @param simulator Reference to a concrete simulator (not null).
      * @param settings Optimization settings.
      */
-    SimulationBasedOptimizer(Simulator& simulator, const OptSettings& settings);
+    SimulationBasedOptimizer(Simulator<StateType>& simulator, const OptSettings& settings);
 
     /**
      * @brief Virtual destructor.
@@ -38,7 +39,7 @@ public:
     virtual void optimize(OptStatus& status) = 0; 
 
 protected:
-    Simulator& simulator_;               ///< Reference to the simulator model.
+    Simulator<StateType>& simulator_;               ///< Reference to the simulator model.
     OptSettings settings_;               ///< Copy of the optimization settings.
     std::function<double(int)> stepFunc_;///< Step size function lambda.
 
@@ -81,7 +82,7 @@ protected:
                                  int k,
                                  const std::chrono::steady_clock::time_point& globalStartTime,
                                  OptStatus& status,
-                                 HistoryLogger& logger) const
+                                 HistoryLogger<StateType>& logger) const
     {
     
         if (!std::isfinite(gradNorm)) {
@@ -123,9 +124,9 @@ protected:
         return false;
     }
 
-    inline void solveInexactPrimalAndAdjoint(
+    inline bool  solveInexactPrimalAndAdjoint(
         const arma::vec&                z,
-        arma::mat&                      uBar,
+        StateType&                      uBar,
         arma::vec&                      gradBar,
         double&                         gradBarNorm,
         SolverStatus&                   solverStatus,
@@ -136,6 +137,11 @@ protected:
         const OptSettings&              settings,
         double&                         adjointResidual)
     {
+      //  std::cout << "z = [ ";
+       // for (arma::uword i = 0; i < z.n_elem; ++i) {
+        //    std::cout << std::fixed << std::setprecision(16) << z(i) << " ";
+       //}
+       // std::cout << "]\n";
         // === [1] Compute decay factors and initial tolerances ===
         const double primalTolDecay  = primalToleranceDecay(k);
         const double adjointTolDecay = adjointToleranceDecay(k);
@@ -158,8 +164,14 @@ protected:
 
         // === [3] Outer Primal-Adjoint Loop ===
         do {
+          //  std::cout << "entrei primal" << std::endl;
             simulator_.solvePrimal(z, tauR, uBar, solverStatus);
+           // std::cout << "sai primal" << std::endl;
             ++solverCalls;
+            if (!solverStatus.getValidSolution()) {
+               // std::cerr << "[Error] Primal solve failed: invalid solution.\n";
+                return false;  // signal failure
+            }
 
             double tauPsi = (k == 0)
                 ? settings.tauPsiInit_
@@ -169,15 +181,15 @@ protected:
             const int maxAdjointCalls = std::clamp(static_cast<int>(maxAdjointCallsPerIter_ * tauPsiRatio),
                                                 maxAdjointCallsPerIter_ / 2,
                                                 2 * maxAdjointCallsPerIter_);
-
+            //std::cout << maxAdjointCalls << std::endl;
             // === [4] Inner Adjoint Loop ===
             adjointResidual = 0.0;
             do {
-                simulator_.solveAdjoint(uBar, tauPsi, gradBar, adjointResidual);
+              //  std::cout << "entrei solve adj" << std::endl;
+                simulator_.solveAdjoint(z, uBar, tauPsi, gradBar, adjointResidual);
+             //   std::cout << "tauPSi = " << tauPsi << " adjointResidual = " << adjointResidual << std::endl;
                 ++adjointCalls;
-
-             //   std::cout << adjointCalls << std::endl;
-
+                //std::cout << "sai solve adj" << std::endl;
                 gradBarNorm = arma::norm(gradBar, 2);
                 adjointResidualTarget = std::max(adjointTolDecay * gradBarNorm, toleranceFloor_);
                 tauPsi = adjointToleranceFactor  * adjointResidualTarget;
@@ -187,9 +199,12 @@ protected:
             // === [5] Update tauR for next primal solve ===
             primalResidualTarget = std::max(primalTolDecay * gradBarNorm, toleranceFloor_);
             tauR = primalToleranceFactor * primalResidualTarget;
-
+            
         } while (solverStatus.getFinalResidualNorm() > primalResidualTarget &&
                 solverCalls < maxSolverCalls);
+        
+        return true;
+
     }
 
 };

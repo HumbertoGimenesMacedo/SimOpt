@@ -10,7 +10,7 @@
  * @class LaplaceSimulator
  * @brief Concrete simulator for Laplace PDE with a polynomial boundary condition.
  */
-class LaplaceSimulator : public Simulator {
+class LaplaceSimulator : public Simulator<arma::mat> {
 public:
 
     /**
@@ -63,8 +63,6 @@ public:
      */
     arma::vec analyticalSolution(const arma::mat& samples) const;
 
-    void adjoint(const arma::mat& u, arma::vec& dFdz);
-
     /**
      * @brief Solve the primal Laplace equation.
      * @param z Design vector.
@@ -84,14 +82,18 @@ public:
     void evaluateObjective(const arma::mat& u, const arma::vec& z, double& f) const  override;
 
     /**
-     * @brief Solve the adjoint system and compute gradient.
-     * @param u Primal solution.
-     * @param tauPsi Residual tolerance for the adjoint solve.
-     * @param dFdz Output gradient.
-     * @param adjointResidual Final residual of the adjoint solve.
+     * @brief Solves the adjoint system using the configured adjoint method (direct or iterative).
+     *
+     * This overload expects the primal solution `u` as a **matrix**, consistent with LaplaceSimulator's formulation.
+     *
+     * @param z        Design parameter vector.
+     * @param u        Primal solution matrix.
+     * @param tauPsi   Tolerance for the adjoint iterative solver (ignored in direct mode).
+     * @param dFdz     Output: computed gradient of the objective function w.r.t. design variables.
+     * @param adjRes   Output: residual of the adjoint system (set to -1 if direct method is used).
      */
-    void solveAdjoint(const arma::mat& u, double tauPsi,
-                      arma::vec& dFdz, double& adjointResidual) override;
+    void solveAdjoint(const arma::vec& z, const arma::mat& u, double tauPsi,
+                      arma::vec& dFdz, double& adjRes) override;
 
     /**
      * @brief Evaluate the gradient of the objective function for the Laplace model.
@@ -109,23 +111,10 @@ public:
      * @param[out] adjRes    Norm of the adjoint residual.
      * @param[out] status    Status of the primal solve.
      */
-    void evaluateGradient(const arma::vec& z,
-                        double tauR,
-                        double tauPsi,
-                        arma::mat& u,
-                        arma::vec& dFdz,
-                        double& adjRes,
-                        SolverStatus& status) override;
+     void evaluateGradient(const arma::vec& z, double tauR, double tauPsi,
+                          arma::mat& u, arma::vec& dFdz, double& adjRes, SolverStatus& status) override;
 
-    /**
-     * @brief Creates a zero-initialized 2D primal state for the Laplace problem.
-     *
-     * This method returns a matrix of size \f$(M+2) \times (M+2)\f$, where \f$M\f$ is the
-     * number of interior points per dimension in the discretized domain.
-     * The extra 2 accounts for the Dirichlet boundary conditions.
-     *
-     * @return arma::mat A zero-filled 2D matrix representing the initial state.
-     */
+    
     arma::mat createZeroState() const override;
     
     /**
@@ -251,7 +240,12 @@ private:
     int startBottom_, endBottom_;
 
     // Pointer to the selected adjoint method
-    std::function<void(const arma::mat&, double, arma::vec&, double&)> adjointSolverFunc;
+    std::function<void(const arma::vec& z,
+                   const arma::mat& u,
+                   double tauPsi,
+                   arma::vec& dFdz,
+                   double& adjRes)> adjointSolverFunc_;
+
 
     void solveAdjointDirect(const arma::mat& u, arma::vec& dFdz);
     void solveAdjointIterative(const arma::mat& u, double tauPsi,

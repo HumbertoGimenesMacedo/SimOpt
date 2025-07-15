@@ -261,6 +261,7 @@ std::string OptStatus::stopReasonToString(StopReason reason) {
         case StopReason::MaxIterations:    return "MaxIterations";
         case StopReason::MaxTime:          return "MaxTime";
         case StopReason::Diverged:         return "Diverged";
+        case StopReason::PrimalFailure:     return "PrimalFailure";
         case StopReason::NumericalFailure: return "NumericalFailure";
         case StopReason::Unknown:          return "Unknown";
         default: throw std::invalid_argument("Unknown StopReason.");
@@ -272,6 +273,7 @@ OptStatus::StopReason OptStatus::stringToStopReason(const std::string& name) {
     if (name == "MaxIterations")     return StopReason::MaxIterations;
     if (name == "MaxTime")           return StopReason::MaxTime;
     if (name == "Diverged")          return StopReason::Diverged;
+    if (name == "PrimalFailure")    return StopReason::PrimalFailure;
     if (name == "NumericalFailure")  return StopReason::NumericalFailure;
     if (name == "Unknown")           return StopReason::Unknown;
     throw std::invalid_argument("Invalid stop reason: " + name);

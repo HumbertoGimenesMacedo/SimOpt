@@ -6,18 +6,17 @@
 
 /**
  * @file Simulator.hpp
- * @brief Abstract base class defining the interface for simulation-based optimization problems.
- * @author Humberto
+ * @brief Abstract base template class for simulation models with customizable state types.
+ * 
+ * @tparam StateType The type representing the primal/adjoint state (e.g., arma::vec or arma::mat).
+ * 
+ * This class defines the interface for PDE solvers and optimization workflows where
+ * the state type may vary between different simulations.
+ * 
  * @date 2025
+ * @author Humberto
  */
-
-/**
- * @class Simulator
- * @brief Abstract base class for defining simulation models in optimization workflows.
- *
- * A Simulator defines methods to evaluate the objective function, solve the state equation,
- * compute gradients (via adjoint or finite differences), and perform any necessary initialization.
- */
+template<typename StateType>
 class Simulator {
 public:
     /**
@@ -26,102 +25,110 @@ public:
     virtual ~Simulator() = default;
 
     /**
-     * @brief Perform any initialization needed before solving.
+     * @brief Perform any necessary initialization before solving.
      *
-     * This may include assembling matrices, generating the mesh, or precomputing static data.
+     * This may include mesh generation, precomputing matrices, or setting up coefficients.
      */
     virtual void initialize() = 0;
 
     /**
-     * @brief Creates a zero-initialized primal state with appropriate dimensions.
+     * @brief Creates a zero-initialized state of appropriate size for the simulation.
      * 
-     * This function should be implemented by each concrete simulator to return
-     * a zero-filled matrix or vector suitable for holding the primal solution.
-     * 
-     * @return arma::mat A zero-initialized state object.
+     * @return Zero-initialized state of type `StateType`.
      */
-    virtual arma::mat createZeroState() const = 0;
+    virtual StateType createZeroState() const = 0;
 
     /**
-     * @brief Solve the primal PDE/system with given design parameters.
+     * @brief Solves the primal PDE/system for the given design parameters.
      * 
-     * @param z Design vector.
-     * @param tauR Tolerance for the solve.
-     * @param u Output: solution matrix (e.g., PDE state).
-     * @param status Output: status of the solver.
+     * @param[in]  z      Design vector.
+     * @param[in]  tauR   Solver tolerance for the primal system.
+     * @param[out] u      Primal solution (state).
+     * @param[out] status Solver status information.
      */
-    virtual void solvePrimal(const arma::vec& z, double tauR,
-                             arma::mat& u, SolverStatus& status) = 0;
+    virtual void solvePrimal(const arma::vec& z,
+                             double tauR,
+                             StateType& u,
+                             SolverStatus& status) = 0;
 
     /**
-     * @brief Evaluate the objective function for given state and design.
+     * @brief Evaluates the objective function for a given state and design.
      * 
-     * @param u Primal solution.
-     * @param z Design vector.
-     * @return Objective function value.
+     * @param[in]  u  Primal solution.
+     * @param[in]  z  Design vector.
+     * @param[out] f  Objective function value.
      */
-    virtual void evaluateObjective(const arma::mat& u, const arma::vec& z, double& f) const = 0;
+    virtual void evaluateObjective(const StateType& u,
+                                   const arma::vec& z,
+                                   double& f) const = 0;
 
     /**
-     * @brief Solve the adjoint system and compute the gradient.
+     * @brief Solves the adjoint system given the design vector and primal state.
+     * 
+     * @param[in]  z       Design vector.
+     * @param[in]  u       Primal solution.
+     * @param[in]  tauPsi  Tolerance for the adjoint solver.
+     * @param[out] dFdz    Gradient of the objective function with respect to z.
+     * @param[out] adjRes  Final residual of the adjoint solver.
+     */
+    virtual void solveAdjoint(const arma::vec& z,
+                              const StateType& u,
+                              double tauPsi,
+                              arma::vec& dFdz,
+                              double& adjRes) = 0;
+
+    /**
+     * @brief Computes the gradient of the objective function using exact primal and adjoint solves.
      *
-     * @param u Primal solution (must be provided).
-     * @param tauPsi Tolerance for the adjoint solve.
-     * @param dFdz Output: gradient of the objective with respect to z.
-     * @param adjointResidual Output: final residual norm of the adjoint system (if iterative).
-     */
-    virtual void solveAdjoint(const arma::mat& u, double tauPsi,
-                              arma::vec& dFdz, double& adjointResidual) = 0;
-
-    /**
-     * @brief Evaluate the objective gradient using exact primal and adjoint solves.
-     *
-     * @param[in]  z         Current design vector.
-     * @param[in]  tauR      Tolerance for the primal solver.
-     * @param[in]  tauPsi    Tolerance for the adjoint solver.
-     * @param[out] u         Primal solution (filled after primal solve).
-     * @param[out] dFdz      Gradient vector (filled after adjoint solve).
-     * @param[out] adjRes    Norm of the adjoint residual.
-     * @param[out] status    Status of the primal solve.
+     * @param[in]  z       Design vector.
+     * @param[in]  tauR    Tolerance for the primal solver.
+     * @param[in]  tauPsi  Tolerance for the adjoint solver.
+     * @param[out] u       Primal solution.
+     * @param[out] dFdz    Computed gradient vector of the objective function.
+     * @param[out] adjRes  Adjoint residual norm (meaningful for iterative adjoint solves).
+     * @param[out] status  Solver status from the primal solve.
      */
     virtual void evaluateGradient(const arma::vec& z,
-                                double tauR,
-                                double tauPsi,
-                                arma::mat& u,
-                                arma::vec& dFdz,
-                                double& adjRes,
-                                SolverStatus& status) = 0;
-
+                                  double tauR,
+                                  double tauPsi,
+                                  StateType& u,
+                                  arma::vec& dFdz,
+                                  double& adjRes,
+                                  SolverStatus& status) = 0;
 
     /**
-     * @brief Computes the gradient of the objective function using central finite differences.
+     * @brief Computes the objective gradient using central finite differences.
      *
-     * This method estimates the gradient \( \nabla F(\mathbf{z}) \) by solving the forward
-     * problem at perturbed parameter values and applying a symmetric (central) finite difference.
+     * Estimates the gradient \f$ \nabla F(\mathbf{z}) \f$ component-wise:
+     * \f[
+     * \frac{\partial F}{\partial z_i} \approx \frac{F(z + \varepsilon e_i) - F(z - \varepsilon e_i)}{2\varepsilon}
+     * \f]
      *
-     * @param z      Parameter vector \( \mathbf{z} \in \mathbb{R}^n \).
-     * @param eps    Finite difference step size \( \varepsilon > 0 \).
-     * @param tauR   Solver tolerance for the primal problem.
-     * @param dFdz   Output gradient vector. If computing a full gradient, this will be of size `z.n_elem`.
-     *               If computing a directional derivative, this will be a scalar (size 1).
-     * @param p      (Optional) Pointer to a direction vector \( \mathbf{p} \in \mathbb{R}^n \).
-     *               If provided, the method computes the directional derivative \( \nabla F(\mathbf{z})^\top \mathbf{p} \)
-     *               and stores it in `dFdz(0)`. If null, the full gradient is computed component-wise.
+     * @param[in]  z      Design vector.
+     * @param[in]  eps    Perturbation step size.
+     * @param[in]  tauR   Tolerance for the primal solver.
+     * @param[out] dFdz   Estimated gradient (size z.n_elem) or directional derivative if p is provided.
+     * @param[in]  p      Optional direction vector for computing directional derivatives.
      */
     void computeFiniteDifferenceGradient(const arma::vec& z,
-                                        double eps,
-                                        double tauR,
-                                        arma::vec& dFdz,
-                                        const arma::vec* p = nullptr);
+                                         double eps,
+                                         double tauR,
+                                         arma::vec& dFdz,
+                                         const arma::vec* p = nullptr);
 
     /**
      * @brief Returns the number of design variables (dimension of z).
-    */
+     * 
+     * @return Number of design parameters.
+     */
     virtual int getDesignDim() const = 0;
 
     /**
-     * @brief Returns the number of interior grid points (M).
+     * @brief Returns the number of interior grid points in the simulation.
+     * 
+     * @return Grid size (e.g., number of mesh points without boundaries).
      */
     virtual int getGridSize() const = 0;
 };
+
 #endif // SIMULATOR_HPP

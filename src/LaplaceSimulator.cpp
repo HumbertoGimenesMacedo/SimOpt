@@ -291,7 +291,8 @@ void LaplaceSimulator::solvePrimal(const arma::vec& z,
 
         // === [3a] Divergence check ===
         if (!std::isfinite(residualNorm) || residualNorm > 1e20) {
-            u.reset();
+            u.set_size(P_, P_);
+            u.fill(std::numeric_limits<double>::quiet_NaN());
             status.setStopReason(SolverStatus::StopReason::DivergedResidual);
             status.setNumIterations(n);
             status.setFinalResidualNorm(residualNorm);
@@ -444,10 +445,15 @@ void LaplaceSimulator::solveAdjointIterative(const arma::mat& u, double tauPsi,
     dFdz = -dRdz_.t() * psi; 
 }
 
-void LaplaceSimulator::solveAdjoint(const arma::mat& u, double tauPsi,
-                                    arma::vec& dFdz, double& adjRes) {
-    adjointSolverFunc(u, tauPsi, dFdz, adjRes);
+void LaplaceSimulator::solveAdjoint(const arma::vec& z,
+                                    const arma::mat& u,
+                                    double tauPsi,
+                                    arma::vec& dFdz,
+                                    double& adjRes)
+{
+    adjointSolverFunc_(z, u, tauPsi, dFdz, adjRes);
 }
+
 
 void LaplaceSimulator::evaluateGradient(const arma::vec& z,
                                         double tauR,
@@ -461,20 +467,25 @@ void LaplaceSimulator::evaluateGradient(const arma::vec& z,
     solvePrimal(z, tauR, u, status);
 
     // Step 2: Solve adjoint system using converged primal solution
-    solveAdjoint(u, tauPsi, dFdz, adjRes);
+    solveAdjoint(z, u, tauPsi, dFdz, adjRes);
 }
-
 
 void LaplaceSimulator::setAdjointMethod(AdjointMethod method) {
     if (method == AdjointMethod::DIRECT) {
-        adjointSolverFunc = [this](const arma::mat& u, double /*tauPsi*/,
-                                   arma::vec& dFdz, double& residual) {
+        adjointSolverFunc_ = [this](const arma::vec& /*z*/,
+                                    const arma::mat& u,
+                                    double /*tauPsi*/,
+                                    arma::vec& dFdz,
+                                    double& residual) {
             this->solveAdjointDirect(u, dFdz);
-            residual = -1.0;  // Sentinel value indicating residual is not used
+            residual = -1.0;  // Sentinel value: not used in direct method
         };
     } else {
-        adjointSolverFunc = [this](const arma::mat& u, double tauPsi,
-                                   arma::vec& dFdz, double& residual) {
+        adjointSolverFunc_ = [this](const arma::vec& /*z*/,
+                                    const arma::mat& u,
+                                    double tauPsi,
+                                    arma::vec& dFdz,
+                                    double& residual) {
             this->solveAdjointIterative(u, tauPsi, dFdz, residual);
         };
     }

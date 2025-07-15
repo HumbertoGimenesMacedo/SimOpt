@@ -14,14 +14,15 @@
  * @details This method uses fixed or diminishing step sizes defined in
  * the OptSettings, and relies on the base class for convergence checking.
  */
-class ExactGradientOptimizer : public SimulationBasedOptimizer {
+template <typename StateType>
+class ExactGradientOptimizer : public SimulationBasedOptimizer<StateType>{
 public:
     /**
      * @brief Constructor.
      * @param simulator Reference to the simulator used for objective and gradient evaluations.
      * @param settings Optimization parameters, including step size strategy and tolerances.
      */
-    ExactGradientOptimizer(Simulator& simulator, const OptSettings& settings);
+    ExactGradientOptimizer(Simulator<StateType>& simulator, const OptSettings& settings);
 
     /**
      * @brief Runs the optimization algorithm and fills the status object with results.

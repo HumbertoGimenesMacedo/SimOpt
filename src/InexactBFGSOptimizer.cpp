@@ -7,24 +7,27 @@
 #include <chrono>
 #include <algorithm>
 
-InexactBFGSOptimizer::InexactBFGSOptimizer(Simulator& simulator, const OptSettings& settings)
-    : SimulationBasedOptimizer(simulator, settings) {
-
+template <typename StateType>
+InexactBFGSOptimizer<StateType>::InexactBFGSOptimizer(Simulator<StateType>& simulator,
+                                                      const OptSettings& settings)
+    : SimulationBasedOptimizer<StateType>(simulator, settings)
+{
 }
 
-void InexactBFGSOptimizer::optimize(OptStatus& status) {
+template <typename StateType>
+void InexactBFGSOptimizer<StateType>::optimize(OptStatus& status) {
 
     // === Initial design vector and previous copy ===
-    arma::vec z     = settings_.z0_;
+    arma::vec z     = this->settings_.z0_;
     arma::vec zPrev = z;
 
     // === Primal solution and adjoint gradient ===
-    arma::mat uBar  = simulator_.createZeroState();          // State vector (e.g., solution of PDE) 
-    arma::vec gradBar(simulator_.getDesignDim(), arma::fill::zeros);
-    arma::vec gradBarPrev(simulator_.getDesignDim(), arma::fill::zeros);
+    StateType uBar = this->simulator_.createZeroState();
+    arma::vec gradBar(this->simulator_.getDesignDim(), arma::fill::zeros);
+    arma::vec gradBarPrev(this->simulator_.getDesignDim(), arma::fill::zeros);
 
     // === Hessian and identity matrix for BFGS ===
-    arma::mat I = arma::eye<arma::mat>(simulator_.getDesignDim(), simulator_.getDesignDim());
+    arma::mat I = arma::eye<arma::mat>(this->simulator_.getDesignDim(), this->simulator_.getDesignDim());
     arma::mat H = I;
 
     // === Gradient norms and status tracking ===
@@ -44,36 +47,39 @@ void InexactBFGSOptimizer::optimize(OptStatus& status) {
     status.numAdjointCalls = 0;
 
     // === Logger for iteration history ===
-    HistoryLogger logger(status, settings_.maxIters_);
-    auto globalStartTime = Clock::now();
+    HistoryLogger<StateType> logger(status, this->settings_.maxIters_);
+    auto globalStartTime = SimulationBasedOptimizer<StateType>::Clock::now();
 
     // === Optimization Loop ===
     while (true) {
         logger.startTimer();
-
+       // std::cout << status.isHistoryEnabled << std::endl;
         int solverCallsThisIter  = 0;
         int adjointCallsThisIter = 0;
 
         // === Inexact solve of primal and adjoint ===
-        solveInexactPrimalAndAdjoint(z, uBar, gradBar, gradBarNorm, solverStatus,
+        this->solveInexactPrimalAndAdjoint(z, uBar, gradBar, gradBarNorm, solverStatus,
                                      solverCallsThisIter, adjointCallsThisIter,
                                      k, gradBarNormPrev,
-                                     settings_, adjointResidual);
+                                     this->settings_, adjointResidual);
+        
+        std::cout << "Iteration " << k 
+         << " GradNorm = " << gradBarNorm << "\n";
 
         status.numSolverCalls  += solverCallsThisIter;
         status.numAdjointCalls += adjointCallsThisIter;
 
-        logger.computeObjective(f, uBar, z, simulator_);
+        logger.computeObjective(f, uBar, z, this->simulator_);
         logger.store(k, f, gradBarNorm, solverCallsThisIter, adjointCallsThisIter);
 
-        if (checkConvergence(gradBarNorm, gradNorm0, k, globalStartTime, status, logger)) {
+        if (this->checkConvergence(gradBarNorm, gradNorm0, k, globalStartTime, status, logger)) {
             break;
         }
 
         // === Compute BFGS direction ===
         arma::vec p;
         if (k == 0) {
-            p = -stepFunc_(k) * gradBar;
+            p = -this->stepFunc_(k) * gradBar;
             gradNorm0 = gradBarNorm;
         } else {
             arma::vec s = z - zPrev;
@@ -108,25 +114,25 @@ void InexactBFGSOptimizer::optimize(OptStatus& status) {
                 double pNorm    = arma::norm(candidate_p, 2);
 
                 if (pNorm > 1e-12 && -dotCheck >= c1 * gradBarNorm * gradBarNorm) {
-                    p = stepFunc_(k) * candidate_p * gradBarNorm / pNorm;
+                    p = this->stepFunc_(k) * candidate_p * gradBarNorm / pNorm;
                     badCurvatureCount = 0;
                 } else {
-                    std::cerr << "[Warning] Direction p failed descent check at iter " << k << ".\n";
-                    p = -stepFunc_(k) * gradBar;
+              //      std::cerr << "[Warning] Direction p failed descent check at iter " << k << ".\n";
+                    p = -this->stepFunc_(k) * gradBar;
                     ++badCurvatureCount;
                 }
             } else {
-                std::cerr << "[Warning] BFGS update skipped at iteration " << k
-                          << " due to small or negative curvature (sy = " << sy << ").\n";
+              //  std::cerr << "[Warning] BFGS update skipped at iteration " << k
+              //            << " due to small or negative curvature (sy = " << sy << ").\n";
                 ++badCurvatureCount;
 
                 if (badCurvatureCount >= maxBadCurvature) {
-                    std::cerr << "[Info] Regularizing H due to repeated bad curvature.\n";
+              //      std::cerr << "[Info] Regularizing H due to repeated bad curvature.\n";
                     H = I;
                     badCurvatureCount = 0;
                 }
 
-                p = -stepFunc_(k) * gradBar;
+                p = -this->stepFunc_(k) * gradBar;
             }
         }
 
@@ -146,14 +152,18 @@ void InexactBFGSOptimizer::optimize(OptStatus& status) {
     // === Final status output ===
     status.optVector           = z;
     status.optIterations       = k;
-    status.optTime             = std::chrono::duration<double>(Clock::now() - globalStartTime).count();
+    status.optTime             = std::chrono::duration<double>(SimulationBasedOptimizer<StateType>::Clock::now() - globalStartTime).count();
     status.optGradNorm         = gradBarNorm;
-    simulator_.evaluateObjective(uBar, z, f);
+    this->simulator_.evaluateObjective(uBar, z, f);
     status.optValue = f;
     status.finalResidualNorm   = solverStatus.getFinalResidualNorm();
     status.finalAdjointResidual = adjointResidual;
     status.algorithmType       = OptStatus::AlgorithmType::InexactBFGS;
 }
+
+// Explicit instantiation
+template class InexactBFGSOptimizer<arma::mat>;
+template class InexactBFGSOptimizer<arma::vec>;
 
 
 /*

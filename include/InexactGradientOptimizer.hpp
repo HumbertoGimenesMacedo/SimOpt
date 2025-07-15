@@ -15,14 +15,15 @@
  * equations are solved inexactly at each iteration. The step direction is computed from the
  * negative gradient, scaled by a step size strategy defined in OptSettings.
  */
-class InexactGradientOptimizer : public SimulationBasedOptimizer {
+template <typename StateType>
+class InexactGradientOptimizer : public SimulationBasedOptimizer<StateType>{
 public:
     /**
      * @brief Constructor
      * @param simulator Reference to the Simulator object for PDE and adjoint evaluations
      * @param settings Optimization parameters (step size strategy, tolerances, etc.)
      */
-    InexactGradientOptimizer(Simulator& simulator, const OptSettings& settings);
+    InexactGradientOptimizer(Simulator<StateType>& simulator, const OptSettings& settings);
 
     /**
      * @brief Perform the inexact gradient-based optimization

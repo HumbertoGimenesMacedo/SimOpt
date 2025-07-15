@@ -9,14 +9,15 @@
  * @brief Optimizer implementing the inexact BFGS method for simulation-based optimization.
  *        Uses approximate gradients and updates the inverse Hessian approximation at each iteration.
  */
-class InexactBFGSOptimizer : public SimulationBasedOptimizer {
+template <typename StateType>
+class InexactBFGSOptimizer : public SimulationBasedOptimizer<StateType> {
 public:
     /**
      * @brief Constructor for the inexact BFGS optimizer.
      * @param simulator Reference to the simulation model used for objective and gradient evaluations.
      * @param settings Optimization settings including tolerances, step size, stopping criteria, etc.
      */
-    InexactBFGSOptimizer(Simulator& simulator, const OptSettings& settings);
+    InexactBFGSOptimizer(Simulator<StateType>& simulator, const OptSettings& settings);
 
     /**
      * @brief Runs the optimization using inexact BFGS.
@@ -27,9 +28,9 @@ public:
 private:
     // === BFGS Parameters ===
     static constexpr double c1               = 1e-3;   ///< Armijo constant
-    static constexpr int    maxBadCurvature  = 10;     ///< Max bad curvature events
+    static constexpr int    maxBadCurvature  = 30;     ///< Max bad curvature events
     static constexpr double dampingMinFac    = 0.1;    ///< Minimum Powell damping
-    static constexpr double dampingMaxFac    = 0.25;   ///< Maximum Powell damping
+    static constexpr double dampingMaxFac    = 0.20;   ///< Maximum Powell damping
 
     
 };

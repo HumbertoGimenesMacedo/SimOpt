@@ -1,6 +1,7 @@
 #include "SimulationBasedOptimizer.hpp"
 
-SimulationBasedOptimizer::SimulationBasedOptimizer(Simulator& simulator,
+template <typename StateType>
+SimulationBasedOptimizer<StateType>::SimulationBasedOptimizer(Simulator<StateType>& simulator,
                                                    const OptSettings& settings)
     : simulator_(simulator), settings_(settings) {
 
@@ -21,7 +22,8 @@ SimulationBasedOptimizer::SimulationBasedOptimizer(Simulator& simulator,
     // Default decay for primal solver tolerance loglog, log
     primalToleranceDecay  = DecayFunctions::logLogDecay(1e5);
     // Default decay for adjoint solver tolerance
-    adjointToleranceDecay = DecayFunctions::logDecay(1.0);
+    adjointToleranceDecay = DecayFunctions::logDecay(1e-4); //ODE
+    // adjointToleranceDecay = DecayFunctions::logDecay(1.0);// Lapla
 
     const int M = simulator.getGridSize();  // Assumed to exist
     const int N = (M + 2) * (M + 2);
@@ -34,3 +36,6 @@ SimulationBasedOptimizer::SimulationBasedOptimizer(Simulator& simulator,
     // Default decay for adjoint solver tolerance
    // adjointToleranceDecay = DecayFunctions::exponentialDecay();
 }
+
+template class SimulationBasedOptimizer<arma::mat>;
+template class SimulationBasedOptimizer<arma::vec>;

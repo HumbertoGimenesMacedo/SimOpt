@@ -29,10 +29,18 @@ enum class StepSizeStrategy {
  *        Throws exceptions for invalid inputs. Should be configured before the optimization loop.
  */
 class OptSettings : public Serializable {
+    template <typename StateType>
     friend class InexactBFGSOptimizer;
+
+    template <typename StateType>
     friend class InexactGradientOptimizer;
-    friend class SimulationBasedOptimizer;
+
+    template <typename StateType>
     friend class ExactGradientOptimizer;
+
+    template <typename StateType>
+    friend class SimulationBasedOptimizer;
+
 
     public:
         /**

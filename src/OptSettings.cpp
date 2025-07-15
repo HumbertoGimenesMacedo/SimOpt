@@ -13,7 +13,7 @@ OptSettings::OptSettings() {
     setTauRInit(1.825e-03);
     setStepStrategy(StepSizeStrategy::Fixed);
     setStepSize(1e-2);  // default tInit
-    setMaxIters(1'000'000);
+    setMaxIters(30'000'000);
     setGradTol(1e-6);
     setMaxTime(1e6);
 }
@@ -25,7 +25,7 @@ OptSettings::OptSettings(const arma::vec& z0) {
     setTauRInit(1.825e-03);
     setStepStrategy(StepSizeStrategy::Fixed);
     setStepSize(1e-2);  // default tInit
-    setMaxIters(1'000'000);
+    setMaxIters(30'000'000);
     setGradTol(1e-6);
     setMaxTime(1e6);
 }
@@ -37,8 +37,8 @@ OptSettings::OptSettings(const arma::vec& z0, double tInit) {
     setTauRInit(1.825e-03);
     setStepStrategy(StepSizeStrategy::Fixed);
     setStepSize(tInit);  // custom tInit
-    setMaxIters(1'000'000);
-    setGradTol(1e-6);
+    setMaxIters(30'000'000);
+    setGradTol(1e-5);
     setMaxTime(1e6);
 }
 
