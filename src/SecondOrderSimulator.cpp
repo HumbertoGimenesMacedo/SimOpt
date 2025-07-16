@@ -161,7 +161,7 @@ void SecondOrderSimulator::evaluateObjective(const arma::vec& u, const arma::vec
 
     // Add regularization on z(0)
     f += lambda_ * std::pow(z(0) - 1.0, 2);
-
+/*
       // === Conditioning penalty ===
     const double a = z(0) * invDxSquare_;
     const double b = z(1) * inv2Dx_;
@@ -176,7 +176,7 @@ void SecondOrderSimulator::evaluateObjective(const arma::vec& u, const arma::vec
         // Penalize when bBar is not dominant
         const double penaltyWeight = 100.0; // Tune this factor
         f += penaltyWeight * std::pow(dominanceGap, 2);
-    }
+    }*/
 }
 /*
 void SecondOrderSimulator::solvePrimal(const arma::vec& z, double tol,
@@ -227,11 +227,6 @@ void SecondOrderSimulator::solvePrimal(const arma::vec& z, double tol,
 
 void SecondOrderSimulator::solvePrimal(const arma::vec& z, double tol,
                                        arma::vec& u, SolverStatus& status) {
-     /*                                std::cout << "z = [ ";
-       for (arma::uword i = 0; i < z.n_elem; ++i) {
-           std::cout << std::fixed << std::setprecision(16) << z(i) << " ";
-      }
-       std::cout << "]\n";*/
     // === [1] Set boundary conditions ===
     phi_(0)      = z(6);      // Left BC
     phi_(P_ - 1) = z(7);      // Right BC
@@ -253,18 +248,7 @@ void SecondOrderSimulator::solvePrimal(const arma::vec& z, double tol,
 
     // === [2b] Compute relaxation factor ===
     const double rho_J = std::abs((aBar + cBar) / std::abs(bBar)) * spectralFactor_;
-     double r;
-   if (rho_J < 1.0) {
-        r = 2.0 / (1.0 + std::sqrt(1.0 - rho_J * rho_J));
-    } else {
-        const double alpha = 0.2;
-        const double beta  = 0.8;
-        r = 1.0 + alpha / (rho_J + beta);
-    //    std::cerr << "[Info] rho_J = " << rho_J 
-      //          << " >= 1.0, using empirical r = " << r << '\n';
-    }
-  //  double r = 2.08188 - 2.52909 / std::pow(static_cast<double>(M_), 0.59664);
-//r = std::clamp(r, 1.0, 1.99);  // prevent overshooting near 2
+    double r = 2.0 / (1.0 + std::sqrt(1.0 - rho_J * rho_J));
     double invB  = r / bBar;
 
     // === [2c] RHS coefficients ===
@@ -296,13 +280,10 @@ void SecondOrderSimulator::solvePrimal(const arma::vec& z, double tol,
 
         // === [3] Compute residual norm ===
         residualNorm = arma::norm(lPhi_, 2);
-       // std::cout << "Iteration " << iter << ", residualNorm = " << residualNorm << "\n";
 
         // === [3a] Divergence check ===
         if (!std::isfinite(residualNorm) || residualNorm > 1e20) {
             u.set_size(P_);
-          //  std::cout << "entrei aqui " << iter << ", residualNorm = " << residualNorm << "\n";
-            
             u.fill(std::numeric_limits<double>::quiet_NaN());
             status.setStopReason(SolverStatus::StopReason::DivergedResidual);
             status.setNumIterations(iter);
@@ -638,7 +619,7 @@ void SecondOrderSimulator::solveAdjointIterative(const arma::vec& z,
     // === [6] Compute gradient ===
     dFdz = -dRdzT * psi;
     dFdz(0) += 2.0 * lambda_ * (z(0) - 1.0);
-
+/*
     const double dominanceGap = std::abs(aBar) + std::abs(cBar) - std::abs(bBar);
 
     if (dominanceGap > 0.0) {
@@ -679,7 +660,7 @@ void SecondOrderSimulator::solveAdjointIterative(const arma::vec& z,
         + sign_cBar * dcBar_dz2
         - sign_bBar * dbBar_dz2
         );
-    }
+    }*/
 }
 
 /*
@@ -852,20 +833,7 @@ void SecondOrderSimulator::tridiagonalSolver(double aBar, double bBar, double cB
                                              arma::vec& sol, double& rb)
 {
     const double rho_J = std::abs(aBar + cBar) / std::abs(bBar) * spectralFactor_;
-    
-    /*double r;
-    if (rho_J < 1.0) {
-        r = 2.0 / (1.0 + std::sqrt(1.0 - rho_J * rho_J));
-    } else {
-        const double alpha = 0.2;
-        const double beta  = 0.8;
-        r = 1.0 + alpha / (rho_J + beta);
-  //      std::cerr << "[Info] rho_J = " << rho_J 
-    //              << " >= 1.0, using empirical r = " << r << '\n';
-    }*/
-   double r = 2.08188 - 2.52909 / std::pow(static_cast<double>(M_), 0.59664);
-r = std::clamp(r, 1.0, 1.99);  // prevent overshooting near 2
-
+    double r = 2.0 / (1.0 + std::sqrt(1.0 - rho_J * rho_J));
     double invB = r / bBar;
 
     double* yPtr  = y_.memptr();
@@ -959,6 +927,13 @@ const arma::vec& SecondOrderSimulator::getGrid() const {
     return x_;
 }
 
+const arma::vec& SecondOrderSimulator::getXRef() const {
+    return xRef_;
+}
+
+const arma::vec& SecondOrderSimulator::getURef() const {
+    return uRef_;
+}
 
 arma::vec SecondOrderSimulator::createZeroState() const {
     return arma::vec(P_, arma::fill::zeros);
@@ -970,4 +945,34 @@ int SecondOrderSimulator::getGridSize() const {
 
 int SecondOrderSimulator::getDesignDim() const {
     return 8;
+}
+ std::string vecToStringScientific(const arma::vec& v) {
+        std::ostringstream oss;
+        oss.precision(10);
+        oss << std::scientific;
+        for (arma::uword i = 0; i < v.n_elem; ++i) {
+            oss << v(i);
+            if (i != v.n_elem - 1) {
+                oss << ' ';
+            }
+        }
+        return oss.str();
+    }
+    
+void SecondOrderSimulator::plotComparison(const arma::vec& uOpt, const std::string& folder) const {
+    arma::vec grid = getGrid();
+    arma::vec xRef = getXRef();
+    arma::vec uRef = getURef();
+
+    std::string command = "python3 scripts/plot_second_order_comparison.py";
+    command += " --grid \"" + vecToStringScientific(grid) + "\"";
+    command += " --xRef \"" + vecToStringScientific(xRef) + "\"";
+    command += " --uRef \"" + vecToStringScientific(uRef) + "\"";
+    command += " --uOpt \"" + vecToStringScientific(uOpt) + "\"";
+    command += " --folder \"" + folder + "\"";
+
+    int code = std::system(command.c_str());
+    if (code != 0) {
+        std::cerr << "Plotting script failed with code: " << code << std::endl;
+    }
 }

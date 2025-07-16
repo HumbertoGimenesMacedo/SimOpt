@@ -25,7 +25,7 @@ public:
      * @param method  Adjoint method to use (default: ITERATIVE).
      */
     SecondOrderSimulator(int M, double L, int nP,
-                         const arma::vec& zRef = arma::vec{1, -3, 1, 1, 1, -5, 0, 0},
+                         const arma::vec& zRef = arma::vec{1, -3, -4, 1, 1, 5, 0, 0},
                          AdjointMethod method = AdjointMethod::ITERATIVE);
 
     /**
@@ -47,6 +47,10 @@ public:
      */
     void solvePrimal(const arma::vec& z, double tauR,
                      arma::vec& u, SolverStatus& status) override;
+
+    /// Plot optimized solution against reference and save in the given folder
+void plotComparison(const arma::vec& uOpt, const std::string& folder) const;
+
 
     /**
      * @brief Evaluates the objective function as the squared error at sampled points.
@@ -249,6 +253,12 @@ public:
      * @param method The desired adjoint method (AdjointMethod::DIRECT or AdjointMethod::ITERATIVE).
      */
     void setAdjointMethod(AdjointMethod method);
+
+/// Getter for sampled spatial coordinates (xRef_)
+const arma::vec& getXRef() const;
+
+/// Getter for reference analytical solution values (uRef_)
+const arma::vec& getURef() const;
         
 protected:
     // === Mesh and Domain ===

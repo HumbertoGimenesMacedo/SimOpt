@@ -24,11 +24,9 @@ SimulationBasedOptimizer<StateType>::SimulationBasedOptimizer(Simulator<StateTyp
     // Default decay for adjoint solver tolerance
    // adjointToleranceDecay = DecayFunctions::logDecay(1e-6); //ODE
     // adjointToleranceDecay = DecayFunctions::logDecay(1.0);// Lapla
-
     
-
     setPrimalToleranceDecay(DecayFunctions::logLogDecay(1e5));
-    setAdjointToleranceDecay(DecayFunctions::logDecay(1e-6));
+    setAdjointToleranceDecay(DecayFunctions::logDecay(1.0));
 
     const int M = simulator.getGridSize();  // Assumed to exist
     const int N = (M + 2) * (M + 2);

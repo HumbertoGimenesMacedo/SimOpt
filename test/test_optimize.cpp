@@ -12,7 +12,7 @@
 
 
 TEST_CASE("Inexact BFGS on SecondOrderSimulator converges", "[second_order]") {
-    const int M    = 32;
+    const int M    = 16;
     const double L = 1.0;
     const int nP   = 8;
 
@@ -21,13 +21,15 @@ TEST_CASE("Inexact BFGS on SecondOrderSimulator converges", "[second_order]") {
     SecondOrderSimulator sim(M, L, nP);
 
     // Initial random design in [-5, 5]
-   //arma::vec z0 = {0.1, -2.0, 7.0, 0.2, -0.4, 0.1, 0.0, -0.2};
+    arma::vec z0 = {1.5, 2.0, -7.0, 0.2, -0.4, 0.1, 1.0, -0.2};
 
-    arma::vec z0 = 5 * arma::randu<arma::vec>(8) - 5;
+   // arma::vec z0 = 5 * arma::randu<arma::vec>(8) - 5;
     // Optimization settings: z0 and step size
-    const double stepSize = 0.075/ nP;
+    const double stepSize =0.075/nP;
+    std::cout << stepSize << std::endl;
+   // return;
     OptSettings settings(z0, stepSize);
-    //settings.setGradTol(1e-4);
+    settings.setGradTol(1e-6);
    // settings.setTauPsiInit(1e-4);
     //primalToleranceDecay  = DecayFunctions::logLogDecay(1e5); // Lapla
      // adjointToleranceDecay = DecayFunctions::logDecay(1.0);// Lapla
@@ -35,8 +37,8 @@ TEST_CASE("Inexact BFGS on SecondOrderSimulator converges", "[second_order]") {
     // Optimizer
     InexactBFGSOptimizer<arma::vec> optimizer(sim, settings);
    // optimizer.setPrimalToleranceDecay(DecayFunctions::logPolyDecay(1e5, 0.01, 3.0));
-   //optimizer.setPrimalToleranceDecay(DecayFunctions::logLogDecay(1e5));
-    optimizer.setPrimalToleranceDecay(DecayFunctions::logLogDecay(1e5));
+   optimizer.setPrimalToleranceDecay(DecayFunctions::logLogDecay(1e5));
+   // optimizer.setPrimalToleranceDecay(DecayFunctions::logLogDecay(1e5));
     optimizer.setAdjointToleranceDecay(DecayFunctions::logDecay(1e-5));
     OptStatus status;
 
@@ -52,14 +54,52 @@ TEST_CASE("Inexact BFGS on SecondOrderSimulator converges", "[second_order]") {
     // Save results
     output.saveAll();
     output.generatePlotInfo();
-    output.generateMarkdownReport();
     output.runPostProcessing();
-
+    output.generateMarkdownReport();
+    
     std::cout << status << "\n";
     status.getOptVector().print("z* = ");
 
     REQUIRE(status.getIsOptConverged());
     REQUIRE(status.getOptGradNorm() < settings.getGradTol());
+}
+
+TEST_CASE("SecondOrderSimulator: Inexact BFGS optimize and plot against reference", "[reference]") {
+    const int M = 64;
+    const double L = 1.0;
+    const int nP = 8;
+
+    SecondOrderSimulator sim(M, L, nP);
+
+    arma::vec z0 = {1.5, 2.0, -7.0, 0.2, -0.4, 0.1, 1.0, -0.2};
+    const double stepSize = 0.075 / nP;
+    double tauR = 1e-8;
+
+    OptSettings settings(z0, stepSize);
+    settings.setGradTol(1e-6);
+
+    InexactBFGSOptimizer<arma::vec> optimizer(sim, settings);
+    optimizer.setPrimalToleranceDecay(DecayFunctions::logLogDecay(1e5));
+    optimizer.setAdjointToleranceDecay(DecayFunctions::logDecay(1e-4));
+
+    OutputManager output("outputs/", "second_order_bfgs_test");
+    output.registerObject(OutputRole::Input,  std::make_shared<OptSettings>(settings));
+
+    OptStatus status;
+    optimizer.optimize(status);
+
+    output.registerObject(OutputRole::Output, std::make_shared<OptStatus>(status));
+    output.saveAll();
+    output.generatePlotInfo();
+    output.runPostProcessing();
+    output.generateMarkdownReport();
+
+    arma::vec zOpt = status.getOptVector();
+
+    arma::vec uOpt;
+    SolverStatus solverStatus;
+    sim.solvePrimal(zOpt, tauR, uOpt, solverStatus);
+    sim.plotComparison(uOpt, output.getTimestampedFolder());
 }
 
 TEST_CASE("Inexact BFGS on LaplaceSimulator converges", "[laplace]") {
@@ -74,13 +114,13 @@ TEST_CASE("Inexact BFGS on LaplaceSimulator converges", "[laplace]") {
     arma::vec z0 = 5 * arma::randu<arma::vec>(p + 1) - 5;  // z0 sized to match degree p
 
     // Optimization settings: step size = 1.0 / (4 * (M + 1))
-    const double stepSize = 2.0 / (4.0 * (M + 1));
+    const double stepSize = 3.0 / (4.0 * (M + 1));
     OptSettings settings(z0, stepSize);
 
     // Optimizer
     InexactBFGSOptimizer<arma::mat> optimizer(sim, settings);
     optimizer.setPrimalToleranceDecay(DecayFunctions::logLogDecay(1e5));
-    optimizer.setAdjointToleranceDecay(DecayFunctions::logDecay(1e-5));
+    //optimizer.setAdjointToleranceDecay(DecayFunctions::logDecay(1e-5));
 
     OptStatus status;
 

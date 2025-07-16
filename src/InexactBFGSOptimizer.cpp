@@ -113,7 +113,7 @@ void InexactBFGSOptimizer<StateType>::optimize(OptStatus& status) {
         } else {
             arma::vec s = z - zPrev;
             arma::vec y = gradBar - gradBarPrev;
-
+/*
             double sy   = arma::dot(s, y);
             double yHy  = arma::dot(y, H * y);
             double ratio = sy / yHy;
@@ -122,8 +122,25 @@ void InexactBFGSOptimizer<StateType>::optimize(OptStatus& status) {
             double fac = dampingMinFac + (dampingMaxFac - dampingMinFac)
                          * std::pow(1.0 - std::clamp(ratio, 0.0, 1.0), 2.0);
                 
-            if (sy < fac * yHy) {
+            if (gradBarNorm > 1e-4 && sy < fac * yHy) {
                 double theta = ((1.0 - fac) * yHy) / (yHy - sy);
+                y = theta * y + (1.0 - theta) * H * y;
+                sy = arma::dot(s, y);
+            }*/
+
+            double sy   = arma::dot(s, y);
+            double yHy  = arma::dot(y, H * y);
+            double ratio = sy / yHy;
+
+            // Compute damping factor
+            double fac = dampingMinFac + (dampingMaxFac - dampingMinFac)
+                        * std::pow(1.0 - std::clamp(ratio, 0.0, 1.0), 2.0);
+
+            if (sy < fac * yHy) {
+                double numerator = (1.0 - fac) * yHy;
+                double denominator = yHy - sy;
+                double theta = (denominator > 1e-12) ? numerator / denominator : 1.0;
+
                 y = theta * y + (1.0 - theta) * H * y;
                 sy = arma::dot(s, y);
             }
