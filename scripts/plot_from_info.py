@@ -57,12 +57,19 @@ def get_combined_title(config):
     tauR = sci(info.get("tauRInit", ""))
     epsOpt = sci(info.get("epsOpt", ""))
     return (
-        r"$\textbf{Optimization Settings:} \quad "
-        + f"t = {t}, \; "
-        + r"\tau_\Psi = " + f"{tauPsi}, \; "
-        + r"\tau_R = " + f"{tauR}, \; "
-        + r"\varepsilon = " + f"{epsOpt}" + "$"
-    )
+    r"$\textbf{Optimization Settings:} \quad "
+    + fr"t = {t}, \; "
+    + r"\tau_\Psi = " + fr"{tauPsi}, \; "
+    + r"\tau_R = " + fr"{tauR}, \; "
+    + r"\varepsilon = " + f"{epsOpt}" + "$")
+
+    # return (
+    #     r"$\textbf{Optimization Settings:} \quad "
+    #     + f"t = {t}, \; "
+    #     + r"\tau_\Psi = " + f"{tauPsi}, \; "
+    #     + r"\tau_R = " + f"{tauR}, \; "
+    #     + r"\varepsilon = " + f"{epsOpt}" + "$"
+    # )
 
 
 def read_history_csv(path):

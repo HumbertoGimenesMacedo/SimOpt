@@ -65,7 +65,7 @@ TEST_CASE("Inexact BFGS on SecondOrderSimulator converges", "[second_order]") {
 }
 
 TEST_CASE("SecondOrderSimulator: Inexact BFGS optimize and plot against reference", "[reference]") {
-    const int M = 64;
+    const int M = 32;
     const double L = 1.0;
     const int nP = 8;
 
@@ -73,10 +73,12 @@ TEST_CASE("SecondOrderSimulator: Inexact BFGS optimize and plot against referenc
 
     arma::vec z0 = {1.5, 2.0, -7.0, 0.2, -0.4, 0.1, 1.0, -0.2};
     const double stepSize = 0.075 / nP;
+
+
     double tauR = 1e-8;
 
     OptSettings settings(z0, stepSize);
-    settings.setGradTol(1e-6);
+    settings.setGradTol(1e-6); 
 
     InexactBFGSOptimizer<arma::vec> optimizer(sim, settings);
     optimizer.setPrimalToleranceDecay(DecayFunctions::logLogDecay(1e5));
