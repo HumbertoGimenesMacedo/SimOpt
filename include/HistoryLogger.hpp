@@ -8,7 +8,7 @@
 /**
  * @file HistoryLogger.hpp
  * @brief Logs optimization history such as objective values, gradient norms,
- *        solver/adjoint calls per iteration, and elapsed time.
+ *        solver/adjoint calls per iteration, elapsed time, and design vectors.
  *
  * This logger directly populates an `OptStatus` instance and supports
  * any simulator state type (e.g., arma::vec, arma::mat) via templates.
@@ -43,8 +43,9 @@ public:
      * @param gNorm        Gradient norm.
      * @param primalCalls  Number of primal solver calls in this iteration.
      * @param adjointCalls Number of adjoint solver calls in this iteration.
+     * @param z            Current design vector.
      */
-    void store(int k, double f, double gNorm, int primalCalls, int adjointCalls);
+    void store(int k, double f, double gNorm, int primalCalls, int adjointCalls, const arma::vec& z);
 
     /**
      * @brief Stores the time elapsed for the current iteration.
@@ -87,7 +88,7 @@ class HistoryLogger {
 public:
     HistoryLogger(OptStatus&, int) {}
     void startTimer() {}
-    void store(int, double, double, int, int) {}
+    void store(int, double, double, int, int, const arma::vec&) {}
     void storeTime(int) {}
     void trim(int) {}
 

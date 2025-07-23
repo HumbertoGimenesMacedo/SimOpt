@@ -14,7 +14,7 @@
 TEST_CASE("Inexact BFGS on SecondOrderSimulator converges", "[second_order]") {
     const int M    = 16;
     const double L = 1.0;
-    const int nP   = 8;
+    const int nP   = 12;
 
 
     // Create simulator
@@ -25,7 +25,7 @@ TEST_CASE("Inexact BFGS on SecondOrderSimulator converges", "[second_order]") {
 
    // arma::vec z0 = 5 * arma::randu<arma::vec>(8) - 5;
     // Optimization settings: z0 and step size
-    const double stepSize =0.075/nP;
+    const double stepSize =1.15/nP;
     std::cout << stepSize << std::endl;
    // return;
     OptSettings settings(z0, stepSize);
@@ -36,10 +36,8 @@ TEST_CASE("Inexact BFGS on SecondOrderSimulator converges", "[second_order]") {
 
     // Optimizer
     InexactBFGSOptimizer<arma::vec> optimizer(sim, settings);
-   // optimizer.setPrimalToleranceDecay(DecayFunctions::logPolyDecay(1e5, 0.01, 3.0));
    optimizer.setPrimalToleranceDecay(DecayFunctions::logLogDecay(1e5));
-   // optimizer.setPrimalToleranceDecay(DecayFunctions::logLogDecay(1e5));
-    optimizer.setAdjointToleranceDecay(DecayFunctions::logDecay(1e-5));
+    optimizer.setAdjointToleranceDecay(DecayFunctions::logDecay(1e-4));
     OptStatus status;
 
     // Output manager and registration
@@ -65,20 +63,21 @@ TEST_CASE("Inexact BFGS on SecondOrderSimulator converges", "[second_order]") {
 }
 
 TEST_CASE("SecondOrderSimulator: Inexact BFGS optimize and plot against reference", "[reference]") {
-    const int M = 32;
+    const int M = 64;
     const double L = 1.0;
-    const int nP = 8;
+    const int nP = 12;
 
     SecondOrderSimulator sim(M, L, nP);
 
     arma::vec z0 = {1.5, 2.0, -7.0, 0.2, -0.4, 0.1, 1.0, -0.2};
-    const double stepSize = 0.075 / nP;
+    const double stepSize = 1.15 / nP;
 
 
     double tauR = 1e-8;
 
     OptSettings settings(z0, stepSize);
     settings.setGradTol(1e-6); 
+    settings.setTauRInit(1e-4);
 
     InexactBFGSOptimizer<arma::vec> optimizer(sim, settings);
     optimizer.setPrimalToleranceDecay(DecayFunctions::logLogDecay(1e5));
@@ -88,6 +87,7 @@ TEST_CASE("SecondOrderSimulator: Inexact BFGS optimize and plot against referenc
     output.registerObject(OutputRole::Input,  std::make_shared<OptSettings>(settings));
 
     OptStatus status;
+
     optimizer.optimize(status);
 
     output.registerObject(OutputRole::Output, std::make_shared<OptStatus>(status));
@@ -101,7 +101,7 @@ TEST_CASE("SecondOrderSimulator: Inexact BFGS optimize and plot against referenc
     arma::vec uOpt;
     SolverStatus solverStatus;
     sim.solvePrimal(zOpt, tauR, uOpt, solverStatus);
-    sim.plotComparison(uOpt, output.getTimestampedFolder());
+    sim.plotComparison(uOpt, output.getTimestampedFolder(), "comp", Utils::PlotFormat::PNG);
 }
 
 TEST_CASE("Inexact BFGS on LaplaceSimulator converges", "[laplace]") {
@@ -143,6 +143,79 @@ TEST_CASE("Inexact BFGS on LaplaceSimulator converges", "[laplace]") {
     
 }
 
+TEST_CASE("LaplaceSimulator: Inexact BFGS optimize and plot against reference", "[laplace_plot]") {
+    const int M = 16;
+    const double L = 1.0;
+    const int p = 2;
+
+    LaplaceSimulator sim(L, M, p);
+
+    arma::vec z0 = {0.8, -1.0, 2.5};  // Size = p + 1
+
+    const double stepSize = 3.5 / (4.0 * (M + 1));  // Slightly reduced for stability
+    OptSettings settings(z0, stepSize);
+   // settings.setMaxIters(100);
+    settings.setGradTol(1e-6);
+
+    InexactBFGSOptimizer<arma::mat> optimizer(sim, settings);
+    optimizer.setPrimalToleranceDecay(DecayFunctions::logLogDecay(1e5));
+    optimizer.setAdjointToleranceDecay(DecayFunctions::logDecay(1.0));
+
+    OptStatus status;
+
+    OutputManager output("outputs/", "laplace_bfgs_plot_test");
+    output.registerObject(OutputRole::Input, std::make_shared<OptSettings>(settings));
+
+    optimizer.optimize(status);
+
+    output.registerObject(OutputRole::Output, std::make_shared<OptStatus>(status));
+    output.saveAll();
+    output.generatePlotInfo();
+    output.runPostProcessing();
+    output.generateMarkdownReport();
+
+    REQUIRE(status.getIsOptConverged());
+    REQUIRE(status.getOptGradNorm() < settings.getGradTol());
+
+    // Solve primal system with optimal z
+    arma::vec zOpt = status.getOptVector();
+    arma::mat uOpt;
+    SolverStatus solverStatus;
+    sim.solvePrimal(zOpt, 1e-8, uOpt, solverStatus);
+
+    // Plot comparison
+    sim.plotComparison(uOpt, output.getTimestampedFolder(),"comparison", Utils::PlotFormat::PNG);
+}
+
+TEST_CASE("Generate MKV from Laplace optimization", "[laplace][video]") {
+    const int M = 16;
+    const double L = 1.0;
+    const int p = 2;
+
+    // === [1] Create simulator and initial design ===
+    LaplaceSimulator sim(L, M, p);
+    arma::vec z0 = {0.8, -1.0, 2.5};  // Size = p + 1
+
+    // === [2] Setup optimization parameters ===
+    const double stepSize = 3.5 / (4.0 * (M + 1));  // Slightly reduced for stability
+    OptSettings settings(z0, stepSize);
+    settings.setGradTol(1e-6);  // Only this is set explicitly
+
+    // === [3] Create optimizer and output manager ===
+    InexactBFGSOptimizer<arma::mat> optimizer(sim, settings);
+    OptStatus status;
+
+    OutputManager output("outputs", "laplace_bfgs_plot_test");
+    output.registerObject(OutputRole::Input, std::make_shared<OptSettings>(settings));
+
+    // === [4] Run optimization ===
+    optimizer.optimize(status);
+
+    // === [5] Register results and generate video ===
+    output.registerObject(OutputRole::Output, std::make_shared<OptStatus>(status));
+    output.generateVideo(sim, "laplace_optimization", 10);  // 6 seconds target duration
+}
+
 TEST_CASE("Plot Analytical Solution: zRef vs optZ", "[plot]") {
     const int M  = 100;
     const double L = 1.0;
@@ -162,14 +235,15 @@ TEST_CASE("Plot Analytical Solution: zRef vs optZ", "[plot]") {
   -0.0022,
   -0.0162};*/
   arma::vec optZ = {
-    1.0000,
-   -4.2045,
-   -6.0917,
-    2.2275,
-   -2.9456,
-   -2.1325,
-    0.0045,
-    0.0014
+     1.0000,
+   -0.7833,
+  -13.7426,
+    0.3072,
+    3.0358,
+    8.4881,
+    0.0004,
+   -0.0004
+
 };
 
 

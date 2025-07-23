@@ -86,20 +86,20 @@ void InexactBFGSOptimizer<StateType>::optimize(OptStatus& status) {
                         std::numeric_limits<double>::quiet_NaN(),  // objective
                         std::numeric_limits<double>::quiet_NaN(),  // grad norm
                         1,                                         // solver calls
-                        0);                                        // adjoint calls
+                        0, z);                                        // adjoint calls
             logger.trim(k + 1);
 
             return;
         }
         
-        std::cout << "Iteration " << k 
-         << " GradNorm = " << gradBarNorm << "\n";
+        //std::cout << "Iteration " << k 
+       //  << " GradNorm = " << gradBarNorm << "\n";
 
         status.numSolverCalls  += solverCallsThisIter;
         status.numAdjointCalls += adjointCallsThisIter;
 
         logger.computeObjective(f, uBar, z, this->simulator_);
-        logger.store(k, f, gradBarNorm, solverCallsThisIter, adjointCallsThisIter);
+        logger.store(k, f, gradBarNorm, solverCallsThisIter, adjointCallsThisIter, z);
 
         if (this->checkConvergence(gradBarNorm, gradNorm0, k, globalStartTime, status, logger)) {
             break;
@@ -129,7 +129,7 @@ void InexactBFGSOptimizer<StateType>::optimize(OptStatus& status) {
             }*/
 
             double sy   = arma::dot(s, y);
-            double yHy  = arma::dot(y, H * y);
+/*            double yHy  = arma::dot(y, H * y);
             double ratio = sy / yHy;
 
             // Compute damping factor
@@ -143,7 +143,7 @@ void InexactBFGSOptimizer<StateType>::optimize(OptStatus& status) {
 
                 y = theta * y + (1.0 - theta) * H * y;
                 sy = arma::dot(s, y);
-            }
+            }*/
 
             double epsRel = std::sqrt(std::numeric_limits<double>::epsilon());
             double curvatureThreshold = epsRel * arma::norm(s) * arma::norm(y);
@@ -170,7 +170,7 @@ void InexactBFGSOptimizer<StateType>::optimize(OptStatus& status) {
                 }
             } else {
                 std::cerr << "[Warning] BFGS update skipped at iteration " << k
-                          << " due to small or negative curvature (sy = " << sy << ").\n";
+                         << " due to small or negative curvature (sy = " << sy << ").\n";
                 ++badCurvatureCount;
 
                 if (badCurvatureCount >= maxBadCurvature) {

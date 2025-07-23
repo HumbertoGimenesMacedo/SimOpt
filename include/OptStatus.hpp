@@ -285,6 +285,20 @@ public:
     /** @brief Enable or disable iteration history tracking. */
     void setIsHistoryEnabled(bool enabled);
 
+    /** @brief Append design vector at iteration k */
+void appendDesign(const arma::vec& z);
+
+/** @brief Get full design history */
+const std::vector<arma::vec>& getDesignHistory() const;
+
+/** @brief Clear all saved designs */
+void clearDesignHistory();
+
+/// @brief Set the full vector design history across all iterations
+    /// @param history Vector of design vectors \f$ \mathbf{z}^{(k)} \f$ for each iteration
+    void setDesignHistory(const std::vector<arma::vec>& history);
+
+
 private:
     // ==========================================================================
     // === [1] Optimization Results: Final Solution State =======================
@@ -310,6 +324,8 @@ private:
     std::vector<double> fitnessHistory;   ///< Objective values per iteration
     std::vector<double> gradNormHistory;  ///< Gradient norms per iteration
     std::vector<double> timeHistory;      ///< Time checkpoints per iteration
+    std::vector<arma::vec> designHistory_;
+
 
     // ==========================================================================
     // === [4] Solver and Adjoint Usage Statistics =============================

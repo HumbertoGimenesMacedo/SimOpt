@@ -7,7 +7,8 @@
 #include <vector>
 #include <filesystem>
 #include "Serializable.hpp"  // Base interface for all serializable objects
-
+#include "Simulator.hpp"
+#include "OptStatus.hpp"
 /**
  * @brief Functional roles for registered serializable objects.
  *
@@ -49,6 +50,58 @@ public:
      * @param object Shared pointer to a Serializable object.
      */
     void registerObject(OutputRole role, std::shared_ptr<Serializable> object);
+
+    template<typename StateType>
+    void generateVideo(Simulator<StateType>& simulator,
+                                    const std::string& videoName,
+                                    int targetDurationSeconds) const {
+        // === Locate OptStatus to check if history is enabled ===
+        const OptStatus* statusPtr = nullptr;
+        {
+            const auto it = registry_.find(OutputRole::Output);
+            if (it != registry_.end()) {
+                for (const auto& obj : it->second) {
+                    if (auto status = dynamic_cast<OptStatus*>(obj.get())) {
+                        if (!status->getIsHistoryEnabled()) return;
+                        statusPtr = status;
+                        break;
+                    }
+                }
+            }
+        }
+        if (!statusPtr) return;
+
+        const auto& zHistory = statusPtr->getDesignHistory();
+        if (zHistory.empty()) return;
+
+        const double tauR = 1e-6;
+        const std::filesystem::path videoFolder = timestampedFolder_ / "video";
+        const std::filesystem::path frameFolder = videoFolder / "frames";
+        std::filesystem::create_directories(frameFolder);
+
+        for (std::size_t k = 0; k < zHistory.size(); ++k) {
+            const arma::vec& z = zHistory[k];
+            StateType u;
+            SolverStatus solverStatus;
+            simulator.solvePrimal(z, tauR, u, solverStatus);
+
+            std::ostringstream filename;
+            filename << "frame_" << std::setw(3) << std::setfill('0') << k;
+            simulator.plotComparison(u, frameFolder.string(), filename.str(), Utils::PlotFormat::PNG);
+        }
+
+        int framerate = static_cast<int>(std::ceil(zHistory.size() / static_cast<double>(targetDurationSeconds)));
+        std::ostringstream cmd;
+        cmd << "ffmpeg -y -framerate " << framerate
+            << " -i " << (frameFolder / "frame_%03d.png").string()
+            << " -vf \"pad=ceil(iw/2)*2:ceil(ih/2)*2\" "
+            << " -c:v libx264 -pix_fmt yuv420p "
+            << (videoFolder / (videoName + ".mkv")).string();
+
+
+        std::system(cmd.str().c_str());
+    }
+
 
     /**
      * @brief Save all registered objects to disk using the prepared folder structure.

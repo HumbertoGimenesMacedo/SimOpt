@@ -3,7 +3,7 @@
 
 #include <armadillo>
 #include "SolverStatus.hpp"
-
+#include "Utils.hpp"
 /**
  * @file Simulator.hpp
  * @brief Abstract base template class for simulation models with customizable state types.
@@ -37,6 +37,19 @@ public:
      * @return Zero-initialized state of type `StateType`.
      */
     virtual StateType createZeroState() const = 0;
+
+
+    /**
+     * @brief Generate a comparison plot of the current solution.
+     *
+     * @param uOpt     The solution state (matrix or vector).
+     * @param folder   Output folder path.
+     * @param filename Output filename (without extension).
+     */
+    virtual void plotComparison(const StateType& uOpt,
+                            const std::string& folder,
+                            const std::string& filename,
+                            Utils::PlotFormat format) const = 0;
 
     /**
      * @brief Solves the primal PDE/system for the given design parameters.

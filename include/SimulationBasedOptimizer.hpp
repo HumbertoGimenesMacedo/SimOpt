@@ -84,6 +84,7 @@ protected:
     inline bool checkConvergence(double gradNorm,
                                  double gradNorm0,
                                  int k,
+                                 //const Clock::time_point& globalStartTime,
                                  const std::chrono::steady_clock::time_point& globalStartTime,
                                  OptStatus& status,
                                  HistoryLogger<StateType>& logger) const

@@ -1,4 +1,5 @@
 #include "LaplaceSimulator.hpp"
+#include "Utils.hpp"
 #include <cassert>
 
 LaplaceSimulator::LaplaceSimulator(double L, int M, int p, AdjointMethod method) {
@@ -526,3 +527,44 @@ arma::mat LaplaceSimulator::createZeroState() const {
     const int M = getGridSize();
     return arma::mat(M + 2, M + 2, arma::fill::zeros);
 }
+
+void LaplaceSimulator::plotComparison(const arma::mat& uOpt,
+                                      const std::string& folder,
+                                      const std::string& filename,
+                                      Utils::PlotFormat format) const {
+    if (format == Utils::PlotFormat::None) {
+        std::cerr << "⚠️  Skipping plot: PlotFormat::None specified." << std::endl;
+        return;
+    }
+
+    arma::mat X, Y;
+    Utils::meshgrid(x_, X, Y);
+
+    arma::vec xFlat = arma::vectorise(X);
+    arma::vec yFlat = arma::vectorise(Y);
+    arma::vec uFlat = arma::vectorise(uOpt);
+
+    arma::uvec selIdx = arma::find(arma::vectorise(selected_) == 1);
+    arma::vec xRef = xFlat.elem(selIdx);
+    arma::vec yRef = yFlat.elem(selIdx);
+    arma::vec uRef = arma::vec(arma::vectorise(Z_)).elem(selIdx);
+
+    std::string formatStr = Utils::plotFormatToString(format);
+
+    std::string command = "python3 scripts/plot_laplace_comparison.py";
+    command += " --x \"" + Utils::vecToStringScientific(xFlat) + "\"";
+    command += " --y \"" + Utils::vecToStringScientific(yFlat) + "\"";
+    command += " --uOpt \"" + Utils::vecToStringScientific(uFlat) + "\"";
+    command += " --xRef \"" + Utils::vecToStringScientific(xRef) + "\"";
+    command += " --yRef \"" + Utils::vecToStringScientific(yRef) + "\"";
+    command += " --uRef \"" + Utils::vecToStringScientific(uRef) + "\"";
+    command += " --folder \"" + folder + "\"";
+    command += " --filename \"" + filename + "\"";
+    command += " --format \"" + formatStr + "\"";
+
+    int code = std::system(command.c_str());
+    if (code != 0) {
+        std::cerr << "❌ Plotting script failed with code: " << code << std::endl;
+    }
+}
+

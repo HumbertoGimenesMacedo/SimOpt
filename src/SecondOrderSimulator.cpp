@@ -946,33 +946,33 @@ int SecondOrderSimulator::getGridSize() const {
 int SecondOrderSimulator::getDesignDim() const {
     return 8;
 }
- std::string vecToStringScientific(const arma::vec& v) {
-        std::ostringstream oss;
-        oss.precision(10);
-        oss << std::scientific;
-        for (arma::uword i = 0; i < v.n_elem; ++i) {
-            oss << v(i);
-            if (i != v.n_elem - 1) {
-                oss << ' ';
-            }
-        }
-        return oss.str();
-    }
     
-void SecondOrderSimulator::plotComparison(const arma::vec& uOpt, const std::string& folder) const {
-    arma::vec grid = getGrid();
-    arma::vec xRef = getXRef();
-    arma::vec uRef = getURef();
+void SecondOrderSimulator::plotComparison(const arma::vec& uOpt,
+                                          const std::string& folder,
+                                          const std::string& filename,
+                                          Utils::PlotFormat format) const {
+    if (format == Utils::PlotFormat::None) {
+        std::cerr << "⚠️  Skipping plot: PlotFormat::None specified." << std::endl;
+        return;
+    }
+
+    arma::vec grid  = getGrid();
+    arma::vec xRef  = getXRef();
+    arma::vec uRef  = getURef();
+
+    std::string formatStr = Utils::plotFormatToString(format);
 
     std::string command = "python3 scripts/plot_second_order_comparison.py";
-    command += " --grid \"" + vecToStringScientific(grid) + "\"";
-    command += " --xRef \"" + vecToStringScientific(xRef) + "\"";
-    command += " --uRef \"" + vecToStringScientific(uRef) + "\"";
-    command += " --uOpt \"" + vecToStringScientific(uOpt) + "\"";
+    command += " --grid \"" + Utils::vecToStringScientific(grid) + "\"";
+    command += " --xRef \"" + Utils::vecToStringScientific(xRef) + "\"";
+    command += " --uRef \"" + Utils::vecToStringScientific(uRef) + "\"";
+    command += " --uOpt \"" + Utils::vecToStringScientific(uOpt) + "\"";
     command += " --folder \"" + folder + "\"";
+    command += " --filename \"" + filename + "\"";
+    command += " --format \"" + formatStr + "\"";
 
     int code = std::system(command.c_str());
     if (code != 0) {
-        std::cerr << "Plotting script failed with code: " << code << std::endl;
+        std::cerr << "❌ Plotting script failed with code: " << code << std::endl;
     }
 }

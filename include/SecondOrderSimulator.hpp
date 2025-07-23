@@ -49,7 +49,10 @@ public:
                      arma::vec& u, SolverStatus& status) override;
 
     /// Plot optimized solution against reference and save in the given folder
-void plotComparison(const arma::vec& uOpt, const std::string& folder) const;
+    void plotComparison(const arma::vec& uOpt,
+                        const std::string& folder,
+                        const std::string& filename,
+                        Utils::PlotFormat format) const override;
 
 
     /**

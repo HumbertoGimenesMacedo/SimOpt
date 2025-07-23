@@ -27,7 +27,7 @@ void OptStatus::toCsv(const std::filesystem::path& filepath) const {
     file << "# History Enabled: "        << (getIsHistoryEnabled() ? "true" : "false")      << "\n";
     file << "\n";
 
-    // === [2] History (optional) ===
+    // === [2] History ===
     if (getIsHistoryEnabled()) {
         file << "Iter,Fitness,GradNorm,Time,SolverCalls,AdjointCalls\n";
 
@@ -52,6 +52,21 @@ void OptStatus::toCsv(const std::filesystem::path& filepath) const {
                 file << adjointCalls.at(k);
 
             file << "\n";
+        }
+
+        // === [3] Design Vectors ===
+        const auto& designHistory = getDesignHistory();
+        if (!designHistory.empty()) {
+            file << "\n# Design Vectors (z^k)\n";
+            for (std::size_t k = 0; k < designHistory.size(); ++k) {
+                file << "z_" << k << ",";
+                const arma::vec& zk = designHistory.at(k);
+                for (std::size_t j = 0; j < zk.n_elem; ++j) {
+                    file << zk(j);
+                    if (j + 1 < zk.n_elem) file << ",";
+                }
+                file << "\n";
+            }
         }
     }
 }
@@ -78,7 +93,7 @@ void OptStatus::toJson(const std::filesystem::path& filepath) const {
     j["isHistoryEnabled"]     = getIsHistoryEnabled();
 
     // === [2] Optimal Design Vector ===
-    j["optVector"]            = std::vector<double>(getOptVector().begin(), getOptVector().end());
+    j["optVector"] = std::vector<double>(getOptVector().begin(), getOptVector().end());
 
     // === [3] History (only if enabled) ===
     if (getIsHistoryEnabled()) {
@@ -87,6 +102,13 @@ void OptStatus::toJson(const std::filesystem::path& filepath) const {
         j["timeHistory"]         = getTimeHistory();
         j["solverCallsPerIter"]  = getSolverCallsPerIter();
         j["adjointCallsPerIter"] = getAdjointCallsPerIter();
+
+        // Design history: store each z^(k) as a list of lists
+        const auto& designHistory = getDesignHistory();
+        j["designHistory"] = nlohmann::json::array();
+        for (const auto& zk : designHistory) {
+            j["designHistory"].push_back(std::vector<double>(zk.begin(), zk.end()));
+        }
     }
 
     file << std::setw(4) << j << std::endl;
@@ -161,6 +183,15 @@ void OptStatus::fromJson(const std::filesystem::path& filepath) {
         setTimeHistory(j.at("timeHistory").get<std::vector<double>>());
         setSolverCallsPerIter(j.at("solverCallsPerIter").get<std::vector<int>>());
         setAdjointCallsPerIter(j.at("adjointCallsPerIter").get<std::vector<int>>());
+
+        // === Design History ===
+        if (j.contains("designHistory")) {
+            std::vector<arma::vec> designHistory;
+            for (const auto& zk : j.at("designHistory")) {
+                designHistory.emplace_back(arma::vec(zk.get<std::vector<double>>()));
+            }
+            setDesignHistory(designHistory);
+        }
     }
 }
 
@@ -324,7 +355,7 @@ void OptStatus::setOptIterations(int iters) {
 
 void OptStatus::setFitnessHistory(const std::vector<double>& history) {
     Utils::validateHistoryVector(history, "fitnessHistory");
-    if (!history.empty() && history.size() != static_cast<std::size_t>(optIterations)) {
+    if (!history.empty() && history.size() != static_cast<std::size_t>(optIterations+1)) {
         throw std::invalid_argument("fitnessHistory size must match optIterations.");
     }
     fitnessHistory = history;
@@ -332,7 +363,7 @@ void OptStatus::setFitnessHistory(const std::vector<double>& history) {
 
 void OptStatus::setGradNormHistory(const std::vector<double>& history) {
     Utils::validateHistoryVector(history, "gradNormHistory");
-    if (!history.empty() && history.size() != static_cast<std::size_t>(optIterations)) {
+    if (!history.empty() && history.size() != static_cast<std::size_t>(optIterations+1)) {
         throw std::invalid_argument("gradNormHistory size must match optIterations.");
     }
     gradNormHistory = history;
@@ -340,7 +371,7 @@ void OptStatus::setGradNormHistory(const std::vector<double>& history) {
 
 void OptStatus::setTimeHistory(const std::vector<double>& history) {
     Utils::validateHistoryVector(history, "timeHistory");
-    if (!history.empty() && history.size() != static_cast<std::size_t>(optIterations)) {
+    if (!history.empty() && history.size() != static_cast<std::size_t>(optIterations+1)) {
         throw std::invalid_argument("timeHistory size must match optIterations.");
     }
     timeHistory = history;
@@ -362,7 +393,7 @@ void OptStatus::setNumAdjointCalls(int n) {
 
 void OptStatus::setSolverCallsPerIter(const std::vector<int>& v) {
     Utils::validateIntVector(v, "solverCallsPerIter");
-    if (!v.empty() && v.size() != static_cast<std::size_t>(optIterations)) {
+    if (!v.empty() && v.size() != static_cast<std::size_t>(optIterations+1)) {
         throw std::invalid_argument("solverCallsPerIter size must match optIterations.");
     }
     solverCallsPerIter = v;
@@ -370,7 +401,7 @@ void OptStatus::setSolverCallsPerIter(const std::vector<int>& v) {
 
 void OptStatus::setAdjointCallsPerIter(const std::vector<int>& v) {
     Utils::validateIntVector(v, "adjointCallsPerIter");
-    if (!v.empty() && v.size() != static_cast<std::size_t>(optIterations)) {
+    if (!v.empty() && v.size() != static_cast<std::size_t>(optIterations+1)) {
         throw std::invalid_argument("adjointCallsPerIter size must match optIterations.");
     }
     adjointCallsPerIter = v;
@@ -469,4 +500,20 @@ OptStatus::AlgorithmType OptStatus::getAlgorithmType() const {
 
 bool OptStatus::getIsHistoryEnabled() const {
     return isHistoryEnabled;
+}
+
+void OptStatus::appendDesign(const arma::vec& z) {
+    designHistory_.push_back(z);
+}
+
+const std::vector<arma::vec>& OptStatus::getDesignHistory() const {
+    return designHistory_;
+}
+
+void OptStatus::clearDesignHistory() {
+    designHistory_.clear();
+}
+
+void OptStatus::setDesignHistory(const std::vector<arma::vec>& history) {
+    designHistory_ = history;
 }

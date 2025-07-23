@@ -31,6 +31,10 @@ public:
      */
     void initialize() override;
 
+    
+    
+
+
     /**
      * @brief Generate a “cloud” of sample points for the Dirichlet boundary,
      *        evaluate the analytic solution at those points, and mark them in
@@ -116,6 +120,11 @@ public:
 
     
     arma::mat createZeroState() const override;
+
+    void plotComparison(const arma::mat& uOpt,
+                    const std::string& folder,
+                    const std::string& filename,
+                    Utils::PlotFormat format) const override;
     
     /**
      * @brief Sets the adjoint method used by the simulator (DIRECT or ITERATIVE).

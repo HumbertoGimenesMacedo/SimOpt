@@ -1,6 +1,7 @@
 #include "Utils.hpp"
 #include <cmath>
 #include <sstream>
+#include <iomanip>
 
 /**
  * @brief Compare two double values within a given tolerance.
@@ -76,4 +77,39 @@ arma::uvec Utils::hypercubeSample(int M, int nP, double L, bool shuffle) {
         result = arma::shuffle(result);
 
     return result;
+}
+
+std::string Utils::vecToStringScientific(const arma::vec& v) {
+    std::ostringstream oss;
+    oss.precision(10);
+    oss << std::scientific;
+    for (arma::uword i = 0; i < v.n_elem; ++i) {
+        oss << v(i);
+        if (i != v.n_elem - 1) {
+            oss << ' ';
+        }
+    }
+    return oss.str();
+}
+
+void Utils::meshgrid(const arma::vec& x, arma::mat& X, arma::mat& Y) {
+    arma::uword n = x.n_elem;
+    X.set_size(n, n);
+    Y.set_size(n, n);
+
+    for (arma::uword i = 0; i < n; ++i) {
+        X.row(i) = x.t();   // Each row gets xᵗ → X[i, j] = x[j]
+        Y.col(i) = x;       // Each column gets x → Y[i, j] = x[i]
+    }
+}
+
+std::string Utils::plotFormatToString(Utils::PlotFormat format) {
+    switch (format) {
+        case Utils::PlotFormat::None: return "none";
+        case Utils::PlotFormat::PNG:  return "png";
+        case Utils::PlotFormat::PDF:  return "pdf";
+        case Utils::PlotFormat::PGF:  return "pgf";
+        case Utils::PlotFormat::All:  return "png,pdf,pgf";
+        default: return "unknown";
+    }
 }

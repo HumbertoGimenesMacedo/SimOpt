@@ -76,21 +76,21 @@ void InexactGradientOptimizer<StateType>::optimize(OptStatus& status) {
                         std::numeric_limits<double>::quiet_NaN(),  // objective
                         std::numeric_limits<double>::quiet_NaN(),  // grad norm
                         1,                                         // solver calls
-                        0);                                        // adjoint calls
+                        0, z);                                        // adjoint calls
             logger.trim(k + 1);
 
             return;
         }
 
-        std::cout << "Iteration " << k 
-          << " GradNorm = " << gradBarNorm << "\n";
+    //    std::cout << "Iteration " << k 
+      //   << " GradNorm = " << gradBarNorm << "\n";
         // --- Update total call counters ---
         status.numSolverCalls  += solverCallsThisIter;
         status.numAdjointCalls += adjointCallsThisIter;
 
         // --- Evaluate and log objective function ---
         logger.computeObjective(f, uBar, z, this->simulator_);
-        logger.store(k, f, gradBarNorm, solverCallsThisIter, adjointCallsThisIter);
+        logger.store(k, f, gradBarNorm, solverCallsThisIter, adjointCallsThisIter, z);
 
         // --- Check convergence ---
         if (this->checkConvergence(gradBarNorm, gradBarNorm0, k, globalStartTime, status, logger)) {

@@ -70,8 +70,13 @@ test: $(TEST_MAIN) $(BUILD_DIR)/$(FILE).test.o $(filter-out $(BUILD_DIR)/main.o,
 # === Experiments ===
 experiments: $(EXP_BINS)
 
-$(BIN_DIR)/experiment_%: $(EXP_DIR)/main_%.cpp $(filter-out $(SRC_DIR)/main.cpp, $(SOURCES)) | $(BIN_DIR)
+# Link each experiment using prebuilt OBJECTS (except main.o) + experiment-specific main
+$(BIN_DIR)/experiment_%: $(BUILD_DIR)/experiment_main_%.o $(filter-out $(BUILD_DIR)/main.o, $(OBJECTS)) | $(BIN_DIR)
 	$(CXX) $(CXXFLAGS) $^ -o $@ $(LIBS)
+
+# Compile each experiment main separately to object
+$(BUILD_DIR)/experiment_main_%.o: $(EXP_DIR)/main_%.cpp | $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) -c $< -o $@
 
 build_exp: $(BIN_DIR)/experiment_$(NAME)
 	@echo "✅ Experiment '$(NAME)' built successfully."
