@@ -50,9 +50,10 @@ public:
 
     /// Plot optimized solution against reference and save in the given folder
     void plotComparison(const arma::vec& uOpt,
-                        const std::string& folder,
-                        const std::string& filename,
-                        Utils::PlotFormat format) const override;
+                    const std::string& folder,
+                    const std::string& filename,
+                    Utils::PlotFormat format,
+                    bool verbose) const override;
 
 
     /**

@@ -124,7 +124,8 @@ public:
     void plotComparison(const arma::mat& uOpt,
                     const std::string& folder,
                     const std::string& filename,
-                    Utils::PlotFormat format) const override;
+                    Utils::PlotFormat format,
+                    bool verbose) const override;
     
     /**
      * @brief Sets the adjoint method used by the simulator (DIRECT or ITERATIVE).

@@ -10,7 +10,7 @@ HistoryLogger<StateType>::HistoryLogger(OptStatus& status, int maxIters)
     status_.timeHistory.resize(maxIters_);
     status_.solverCallsPerIter.resize(maxIters_);
     status_.adjointCallsPerIter.resize(maxIters_);
-    status_.designHistory_.resize(maxIters_);  // NEW: Store design history
+    //status_.designHistory_.resize(maxIters_);  // NEW: Store design history
     status_.isHistoryEnabled = true;
 }
 
@@ -25,7 +25,7 @@ void HistoryLogger<StateType>::store(int k, double f, double gNorm, int primalCa
     status_.gradNormHistory[k]     = gNorm;
     status_.solverCallsPerIter[k]  = primalCalls;
     status_.adjointCallsPerIter[k] = adjointCalls;
-    status_.designHistory_[k]      = z;  // NEW: Store design vector
+  //  status_.designHistory_[k]      = z;  // NEW: Store design vector
 }
 
 template <typename StateType>
@@ -44,7 +44,7 @@ void HistoryLogger<StateType>::trim(int finalK) {
     trimVec(status_.timeHistory);
     trimVec(status_.solverCallsPerIter);
     trimVec(status_.adjointCallsPerIter);
-    trimVec(status_.designHistory_);  // NEW: Trim design vector history
+  //  trimVec(status_.designHistory_);  // NEW: Trim design vector history
 }
 
 template <typename StateType>

@@ -531,9 +531,12 @@ arma::mat LaplaceSimulator::createZeroState() const {
 void LaplaceSimulator::plotComparison(const arma::mat& uOpt,
                                       const std::string& folder,
                                       const std::string& filename,
-                                      Utils::PlotFormat format) const {
+                                      Utils::PlotFormat format,
+                                      bool verbose) const {
     if (format == Utils::PlotFormat::None) {
-        std::cerr << "⚠️  Skipping plot: PlotFormat::None specified." << std::endl;
+        if (verbose) {
+            std::cerr << "⚠️  Skipping plot: PlotFormat::None specified." << std::endl;
+        }
         return;
     }
 
@@ -561,9 +564,10 @@ void LaplaceSimulator::plotComparison(const arma::mat& uOpt,
     command += " --folder \"" + folder + "\"";
     command += " --filename \"" + filename + "\"";
     command += " --format \"" + formatStr + "\"";
+    command += verbose ? " --verbose" : "";
 
     int code = std::system(command.c_str());
-    if (code != 0) {
+    if (code != 0 && verbose) {
         std::cerr << "❌ Plotting script failed with code: " << code << std::endl;
     }
 }

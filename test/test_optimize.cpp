@@ -11,8 +11,44 @@
 #include "LaplaceSimulator.hpp"
 
 
+TEST_CASE("Video generation for SecondOrderSimulator", "[ode_video]") {
+    const int M    = 32;
+    const double L = 1.0;
+    const int nP   = 12;
+
+    // Simulator and initial design
+    SecondOrderSimulator sim(M, L, nP);
+    arma::vec z0 = {1.5, 2.0, -7.0, 0.2, -0.4, 0.1, 1.0, -0.2};
+    const double stepSize = 1.15 / nP;
+    OptSettings settings(z0, stepSize);
+    settings.setGradTol(1e-6);
+
+    // Optimizer
+    InexactBFGSOptimizer<arma::vec> optimizer(sim, settings);
+    optimizer.setPrimalToleranceDecay(DecayFunctions::logLogDecay(1e5));
+    optimizer.setAdjointToleranceDecay(DecayFunctions::logDecay(1.0));
+
+    // Status and OutputManager
+    OptStatus status;
+    OutputManager output("outputs/", "video_generation_test");
+    output.registerObject(OutputRole::Input, std::make_shared<OptSettings>(settings));
+
+    // Run optimization
+    optimizer.optimize(status);
+    output.registerObject(OutputRole::Output, std::make_shared<OptStatus>(status));
+
+    // Save output and generate video
+    output.saveAll();
+    output.generateVideo(sim, "optimization_video", /* targetDurationSeconds = */ 30);
+
+    // Basic check
+    REQUIRE(status.getIsOptConverged());
+    REQUIRE(status.getDesignHistory().size() > 10);  // Should have meaningful history
+}
+
+
 TEST_CASE("Inexact BFGS on SecondOrderSimulator converges", "[second_order]") {
-    const int M    = 16;
+    const int M    = 32;
     const double L = 1.0;
     const int nP   = 12;
 
@@ -22,7 +58,7 @@ TEST_CASE("Inexact BFGS on SecondOrderSimulator converges", "[second_order]") {
 
     // Initial random design in [-5, 5]
     arma::vec z0 = {1.5, 2.0, -7.0, 0.2, -0.4, 0.1, 1.0, -0.2};
-
+    //arma::vec z0 = arma::vec{1, -3, -4, 1, 1, 5, 0, 0} + 1e-2;
    // arma::vec z0 = 5 * arma::randu<arma::vec>(8) - 5;
     // Optimization settings: z0 and step size
     const double stepSize =1.15/nP;
@@ -37,7 +73,9 @@ TEST_CASE("Inexact BFGS on SecondOrderSimulator converges", "[second_order]") {
     // Optimizer
     InexactBFGSOptimizer<arma::vec> optimizer(sim, settings);
    optimizer.setPrimalToleranceDecay(DecayFunctions::logLogDecay(1e5));
-    optimizer.setAdjointToleranceDecay(DecayFunctions::logDecay(1e-4));
+   optimizer.setAdjointToleranceDecay(DecayFunctions::logDecay(1e-3));
+   //optimizer.setAdjointToleranceDecay(DecayFunctions::cosineDecay(1.0, 100, 1e-4));
+   //;
     OptStatus status;
 
     // Output manager and registration
@@ -101,7 +139,7 @@ TEST_CASE("SecondOrderSimulator: Inexact BFGS optimize and plot against referenc
     arma::vec uOpt;
     SolverStatus solverStatus;
     sim.solvePrimal(zOpt, tauR, uOpt, solverStatus);
-    sim.plotComparison(uOpt, output.getTimestampedFolder(), "comp", Utils::PlotFormat::PNG);
+    sim.plotComparison(uOpt, output.getTimestampedFolder(), "comp", Utils::PlotFormat::PNG, true);
 }
 
 TEST_CASE("Inexact BFGS on LaplaceSimulator converges", "[laplace]") {
@@ -184,7 +222,7 @@ TEST_CASE("LaplaceSimulator: Inexact BFGS optimize and plot against reference", 
     sim.solvePrimal(zOpt, 1e-8, uOpt, solverStatus);
 
     // Plot comparison
-    sim.plotComparison(uOpt, output.getTimestampedFolder(),"comparison", Utils::PlotFormat::PNG);
+    sim.plotComparison(uOpt, output.getTimestampedFolder(),"comparison", Utils::PlotFormat::PNG, true);
 }
 
 TEST_CASE("Generate MKV from Laplace optimization", "[laplace][video]") {
@@ -213,7 +251,7 @@ TEST_CASE("Generate MKV from Laplace optimization", "[laplace][video]") {
 
     // === [5] Register results and generate video ===
     output.registerObject(OutputRole::Output, std::make_shared<OptStatus>(status));
-    output.generateVideo(sim, "laplace_optimization", 10);  // 6 seconds target duration
+    output.generateVideo(sim, "laplace_optimization", 30);  // 6 seconds target duration
 }
 
 TEST_CASE("Plot Analytical Solution: zRef vs optZ", "[plot]") {
@@ -275,12 +313,6 @@ TEST_CASE("Plot Analytical Solution: zRef vs optZ", "[plot]") {
     // Output confirmation
     std::cout << "\nPlotted analytical solution for zRef and optZ.\n";
 }
-
-#include "SecondOrderSimulator.hpp"
-#include "SolverStatus.hpp"
-#include "gnuplot-iostream.h"
-#include <catch.hpp>
-#include <iostream>
 
 TEST_CASE("SecondOrderSimulator solvePrimal with custom z", "[solve_plot]") {
   const int M    = 16;

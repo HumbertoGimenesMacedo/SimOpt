@@ -52,10 +52,11 @@ std::function<double(int)> DecayFunctions::inverseSqrtDecay(double A) {
     };
 }
 
-std::function<double(int)> DecayFunctions::cosineDecay(double A, int T) {
-    return [A, T](int k) {
-        double ratio = static_cast<double>(k) / static_cast<double>(T);
-        return A * (0.5 + 0.5 * std::cos(M_PI * ratio));
+std::function<double(int)> DecayFunctions::cosineDecay(double A, int T, double alpha) {
+    return [A, T, alpha](int k) -> double {
+        double decay = std::exp(-alpha * k);
+        double cosine = 0.5 + 0.5 * std::cos(M_PI * static_cast<double>(k) / T);
+        return A * decay * cosine;
     };
 }
 

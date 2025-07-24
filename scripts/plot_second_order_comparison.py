@@ -1,5 +1,7 @@
 import argparse
 import os
+import matplotlib
+matplotlib.use("Agg")  # Add this line before importing pyplot
 import numpy as np
 import matplotlib.pyplot as plt
 
@@ -22,17 +24,19 @@ def parse_vector_argument(arg_str):
 
 def main():
     parser = argparse.ArgumentParser(description="Generate PNG, PDF, and/or PGF plot of optimized solution vs reference samples.")
-    parser.add_argument('--grid', required=True, help='Full grid coordinates.')
-    parser.add_argument('--xRef', required=True, help='Sampled reference x-coordinates.')
-    parser.add_argument('--uRef', required=True, help='Reference solution values.')
-    parser.add_argument('--uOpt', required=True, help='Optimized solution on the grid.')
-    parser.add_argument('--folder', default='outputs/', help='Folder to save the plots.')
-    parser.add_argument('--filename', default='uOpt_vs_uRef', help='Base filename (without extension).')
-    parser.add_argument('--format', default='png', help='Format string: none, png, pdf, pgf, or png,pdf,pgf')
+    parser.add_argument('--grid', required=True)
+    parser.add_argument('--xRef', required=True)
+    parser.add_argument('--uRef', required=True)
+    parser.add_argument('--uOpt', required=True)
+    parser.add_argument('--folder', default='outputs/')
+    parser.add_argument('--filename', default='uOpt_vs_uRef')
+    parser.add_argument('--format', default='png')
+    parser.add_argument('--verbose', action='store_true', default=False,
+                        help='Print output paths and status.')
 
     args = parser.parse_args()
 
-    # Accept exact strings used in C++ enum
+    # Parse format
     if args.format == "none":
         formats = []
     elif args.format == "png":
@@ -44,9 +48,11 @@ def main():
     elif args.format == "png,pdf,pgf":
         formats = ["png", "pdf", "pgf"]
     else:
-        print(f"❌ Unsupported format: {args.format}")
+        if args.verbose:
+            print(f"❌ Unsupported format: {args.format}")
         return
 
+    # Parse vectors
     grid = parse_vector_argument(args.grid)
     xRef = parse_vector_argument(args.xRef)
     uRef = parse_vector_argument(args.uRef)
@@ -54,8 +60,8 @@ def main():
 
     os.makedirs(args.folder, exist_ok=True)
 
+    # Plot
     plt.figure(figsize=(6, 4))
-
     deep_blue = '#1f4e79'
     plt.plot(grid, uOpt, label=r"$u(x;\mathbf{z}_{\mathrm{opt}})$", linewidth=1.8, color=deep_blue)
     plt.plot(xRef, uRef, 'o', label=r"$u(x;\mathbf{z}_{\mathrm{ref}})$ (samples)",
@@ -63,7 +69,6 @@ def main():
 
     plt.xlabel(r"$x$", fontsize=14)
     plt.ylabel(r"$u(x;\mathbf{z})$", fontsize=14)
-
     plt.grid(axis='y', which='both', linestyle='--', linewidth=0.6)
     plt.tick_params(axis='both', direction='in', length=6, width=1, top=False, right=False)
 
@@ -72,18 +77,17 @@ def main():
     ax.spines['right'].set_visible(False)
     ax.spines['left'].set_linewidth(1.2)
     ax.spines['bottom'].set_linewidth(1.2)
-
     plt.legend(fontsize=12, loc='best', frameon=False, handlelength=2)
     plt.tight_layout()
 
     base_path = os.path.join(args.folder, args.filename)
-
     for fmt in formats:
         path = f"{base_path}.{fmt}"
         dpi = 300 if fmt == 'png' else None
         plt.savefig(path, bbox_inches='tight', dpi=dpi)
-        icon = {"png": "🖼️", "pdf": "📄", "pgf": "📊"}.get(fmt, "💾")
-        print(f"{icon} Saved to: {path}")
+        if args.verbose:
+            icon = {"png": "🖼️", "pdf": "📄", "pgf": "📊"}.get(fmt, "💾")
+            print(f"{icon} Saved to: {path}")
 
 
 if __name__ == "__main__":

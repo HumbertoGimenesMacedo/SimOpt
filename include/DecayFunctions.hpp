@@ -101,15 +101,17 @@ public:
     static std::function<double(int)> inverseSqrtDecay(double A = 1.0);
 
     /**
-     * @brief Cosine annealing decay: \f$ f(k) = A \cdot \left(0.5 + 0.5 \cos\left( \frac{\pi k}{T} \right)\right) \f$
+     * @brief Damped cosine annealing decay:
+     * \f$ f(k) = A \cdot e^{-\alpha k} \cdot \left(0.5 + 0.5 \cos\left( \frac{\pi k}{T} \right) \right) \f$
      *
-     * Use case: Cyclical behavior used in annealing schedules, especially when restarts are expected.
+     * Use case: Cyclical decay with gradually vanishing amplitude, often used in annealing schedules.
      *
-     * @param A Amplitude (default: 1.0).
-     * @param T Period in iterations (default: 100).
-     * @return A periodic decay function.
+     * @param A Initial amplitude (default: 1.0).
+     * @param T Period of cosine cycle in iterations (default: 100).
+     * @param alpha Damping rate (default: 0.01). Higher values lead to faster decay.
+     * @return A function that evaluates the damped cosine decay at iteration k.
      */
-    static std::function<double(int)> cosineDecay(double A = 1.0, int T = 100);
+    static std::function<double(int)> cosineDecay(double A = 1.0, int T = 100, double alpha = 0.01);
 
     /**
      * @brief Log-polynomial hybrid decay: \f$ f(k) = \frac{A}{\log(k + c) \cdot (k + 1)^\alpha} \f$

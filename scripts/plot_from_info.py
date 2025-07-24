@@ -39,11 +39,27 @@ def get_latex_label(field):
         return field
 
 def read_history_csv(path):
+    from io import StringIO
     with open(path, 'r') as f:
         lines = f.readlines()
+
+    # Keep only non-comment, non-empty lines
     data_lines = [line.strip() for line in lines if not line.startswith("#") and line.strip()]
-    from io import StringIO
-    return pd.read_csv(StringIO("\n".join(data_lines)))
+
+    # Detect column count from the header
+    if not data_lines:
+        raise ValueError("No valid data lines found in CSV.")
+    header = data_lines[0]
+    expected_cols = len(header.split(","))
+
+    # Filter out malformed rows
+    clean_lines = [line for line in data_lines if len(line.split(",")) == expected_cols]
+
+    df = pd.read_csv(StringIO("\n".join(clean_lines)))
+
+    # Drop design vector columns like z_0, z_1, ...
+    z_cols = [col for col in df.columns if col.startswith("z_") and col[2:].isdigit()]
+    return df.drop(columns=z_cols)
 
 def configure_axes(ax, df, x, y, is_call_plot, force_y_logscale):
     ax.tick_params(axis='both', direction='in', length=6, width=1, top=False, right=False)
@@ -53,7 +69,7 @@ def configure_axes(ax, df, x, y, is_call_plot, force_y_logscale):
     ax.spines['bottom'].set_linewidth(1.2)
 
     ax.xaxis.set_major_formatter(ScalarFormatter(useMathText=True))
-    ax.ticklabel_format(axis='x', style='sci', scilimits=(0,0))
+    ax.ticklabel_format(axis='x', style='sci', scilimits=(0, 0))
 
     if force_y_logscale:
         if (df[y] > 0).all() and df[y].nunique() > 1:
@@ -61,7 +77,7 @@ def configure_axes(ax, df, x, y, is_call_plot, force_y_logscale):
 
     if y.lower() == 'time':
         ax.yaxis.set_major_formatter(ScalarFormatter(useMathText=True))
-        ax.ticklabel_format(axis='y', style='sci', scilimits=(0,0))
+        ax.ticklabel_format(axis='y', style='sci', scilimits=(0, 0))
 
     if is_call_plot:
         ax.yaxis.set_major_locator(MaxNLocator(integer=True))

@@ -1,5 +1,7 @@
 import argparse
 import os
+import matplotlib
+matplotlib.use("Agg")  # Add this line before importing pyplot
 import numpy as np
 import matplotlib.pyplot as plt
 from mpl_toolkits.mplot3d import Axes3D  # noqa: F401
@@ -33,6 +35,7 @@ def main():
     parser.add_argument('--folder', required=True, help='Output folder for plots.')
     parser.add_argument('--filename', default="laplace_comparison_3d", help='Basename for output files (no extension).')
     parser.add_argument('--format', default='png', help='Format string: none, png, pdf, pgf, or png,pdf,pgf')
+    parser.add_argument('--verbose', action='store_true', help='Print status messages if set.')
 
     args = parser.parse_args()
     os.makedirs(args.folder, exist_ok=True)
@@ -49,7 +52,8 @@ def main():
     elif args.format == "png,pdf,pgf":
         formats = ["png", "pdf", "pgf"]
     else:
-        print(f"❌ Unsupported format: {args.format}")
+        if args.verbose:
+            print(f"❌ Unsupported format: {args.format}")
         return
 
     x = parse_vector_argument(args.x)
@@ -90,7 +94,8 @@ def main():
     for fmt in formats:
         path = f"{base}.{fmt}"
         fig.savefig(path, dpi=300 if fmt == 'png' else None, bbox_inches=None)
-        print(f"✅ Plot saved to {path}")
+        if args.verbose:
+            print(f"✅ Plot saved to {path}")
 
 
 if __name__ == "__main__":

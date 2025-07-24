@@ -49,7 +49,8 @@ public:
     virtual void plotComparison(const StateType& uOpt,
                             const std::string& folder,
                             const std::string& filename,
-                            Utils::PlotFormat format) const = 0;
+                            Utils::PlotFormat format,
+                            bool verbose) const = 0;
 
     /**
      * @brief Solves the primal PDE/system for the given design parameters.

@@ -82,8 +82,10 @@ void InexactGradientOptimizer<StateType>::optimize(OptStatus& status) {
             return;
         }
 
-    //    std::cout << "Iteration " << k 
-      //   << " GradNorm = " << gradBarNorm << "\n";
+     //std::cout << "Iteration " << k 
+     //     << " GradNorm = " << std::scientific << std::setprecision(5) 
+       //   << gradBarNorm << std::defaultfloat << "\n";
+
         // --- Update total call counters ---
         status.numSolverCalls  += solverCallsThisIter;
         status.numAdjointCalls += adjointCallsThisIter;

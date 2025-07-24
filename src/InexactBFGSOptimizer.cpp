@@ -92,8 +92,8 @@ void InexactBFGSOptimizer<StateType>::optimize(OptStatus& status) {
             return;
         }
         
-        //std::cout << "Iteration " << k 
-       //  << " GradNorm = " << gradBarNorm << "\n";
+       // std::cout << "Iteration " << k 
+        // << " GradNorm = " << gradBarNorm << "\n";
 
         status.numSolverCalls  += solverCallsThisIter;
         status.numAdjointCalls += adjointCallsThisIter;
@@ -194,7 +194,7 @@ void InexactBFGSOptimizer<StateType>::optimize(OptStatus& status) {
         ++k;
     }
 
-    logger.trim(k + 1);  // Retain all iterations [0, ..., k-1]
+    logger.trim(k + 1);  // Retain all iterations [0, ..., k]
 
     // === Final status output ===
     status.optVector           = z;
