@@ -1,6 +1,6 @@
 # === Build configuration ===
 BUILD_MODE ?= release
-HISTORY    ?= 1
+HISTORY    ?= 0
 
 ifeq ($(BUILD_MODE),debug)
     CXXFLAGS_OPT := -g -O0

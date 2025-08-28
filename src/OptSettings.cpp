@@ -71,14 +71,14 @@ void OptSettings::setZ0(const arma::vec& z0) {
 }
 
 void OptSettings::setTauPsiInit(double tau) {
-    if (tau <= 1e-10 || tau >= 1.0)
-        throw std::invalid_argument("tauPsiInit must be in the range (1e-10, 1).");
+    //if (tau <= 1e-10 || tau >= 1.0)
+      //  throw std::invalid_argument("tauPsiInit must be in the range (1e-10, 1).");
     tauPsiInit_ = tau;
 }
 
 void OptSettings::setTauRInit(double tau) {
-    if (tau <= 1e-10 || tau >= 1.0)
-        throw std::invalid_argument("tauRInit must be in the range (1e-10, 1).");
+    //if (tau <= 1e-10 || tau >= 1.0)
+       // throw std::invalid_argument("tauRInit must be in the range (1e-10, 1).");
     tauRInit_ = tau;
 }
 

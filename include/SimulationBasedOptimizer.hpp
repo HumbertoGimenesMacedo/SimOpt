@@ -154,12 +154,11 @@ protected:
 
         double tauR = (k == 0)
             ? settings.tauRInit_
-            : std::max(toleranceFloor_, std::min(primalTolDecay * gradNormScaling, settings.tauRInit_));
-
+            : std::max(toleranceFloor_, std::min(primalTolDecay * gradNormScaling,settings.tauRInit_));//
         const double tauRRatio = settings.tauRInit_ / tauR;
         const int maxSolverCalls = std::clamp(static_cast<int>(maxSolverCallsPerIter_ * tauRRatio),
-                                            maxSolverCallsPerIter_ / 2,
-                                            2 * maxSolverCallsPerIter_);
+                                           maxSolverCallsPerIter_ / 2,
+                                         2 * maxSolverCallsPerIter_);
 
         // === [2] Initialize residual targets and call counters ===
         double primalResidualTarget = 0.0;
@@ -180,7 +179,7 @@ protected:
 
             double tauPsi = (k == 0)
                 ? settings.tauPsiInit_
-                : std::max(toleranceFloor_, std::min(adjointTolDecay * gradNormScaling, settings.tauPsiInit_));
+                : std::max(toleranceFloor_, std::min(adjointTolDecay * gradNormScaling, settings.tauPsiInit_)); //
 
             const double tauPsiRatio = settings.tauPsiInit_ / tauPsi;
             const int maxAdjointCalls = std::clamp(static_cast<int>(maxAdjointCallsPerIter_ * tauPsiRatio),

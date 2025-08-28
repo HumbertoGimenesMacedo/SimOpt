@@ -2,6 +2,8 @@ import os
 import sys
 import configparser
 import pandas as pd
+import matplotlib
+matplotlib.use("Agg")  # Add this line before importing pyplot
 import matplotlib.pyplot as plt
 from matplotlib.ticker import MaxNLocator, ScalarFormatter
 
@@ -120,7 +122,7 @@ def generate_individual_plots(config, base_folder):
         is_call_plot = y.lower() in ['solvercalls', 'adjointcalls']
         force_y_logscale = y.lower() in ['fitness', 'gradnorm']
 
-        for ext in ['pdf', 'png', 'pgf']:
+        for ext in ['png']:#['pdf', 'png', 'pgf']:
             is_pgf = (ext == 'pgf')
             plt.figure(figsize=(4.5, 3.0))
             plot_metric(plt.gca(), df, x, y, plot_type, for_pgf=is_pgf)
@@ -146,7 +148,7 @@ def generate_combined_plots(config, base_folder):
         ("AdjointCalls", "dot", True)
     ]
 
-    for ext in ['pdf', 'png', 'pgf']:
+    for ext in ['png']:#['pdf', 'png', 'pgf']:
         is_pgf = (ext == 'pgf')
         fig, axs = plt.subplots(2, 2, figsize=(9, 6))
         axs = axs.flatten()
@@ -190,7 +192,7 @@ def main():
     config = parse_plot_info(info_path)
 
     generate_individual_plots(config, base_folder)
-    generate_combined_plots(config, base_folder)
+    #generate_combined_plots(config, base_folder)
 
 if __name__ == "__main__":
     main()

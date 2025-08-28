@@ -82,9 +82,9 @@ void InexactGradientOptimizer<StateType>::optimize(OptStatus& status) {
             return;
         }
 
-     //std::cout << "Iteration " << k 
-     //     << " GradNorm = " << std::scientific << std::setprecision(5) 
-       //   << gradBarNorm << std::defaultfloat << "\n";
+        // std::cout << "Iteration " << k 
+        //   << " GradNorm = " << std::scientific << std::setprecision(5) 
+        //  << gradBarNorm << std::defaultfloat << "\n";
 
         // --- Update total call counters ---
         status.numSolverCalls  += solverCallsThisIter;
@@ -119,7 +119,7 @@ void InexactGradientOptimizer<StateType>::optimize(OptStatus& status) {
     logger.trim(k + 1);
 
     status.optVector            = z;
-    status.optIterations        = k;
+    status.optIterations        = k + 1;
     status.optTime              = std::chrono::duration<double>(SimulationBasedOptimizer<StateType>::Clock::now() - globalStartTime).count();
     status.optGradNorm          = gradBarNorm;
     this->simulator_.evaluateObjective(uBar, z, f);

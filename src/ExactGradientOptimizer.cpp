@@ -30,8 +30,8 @@ void ExactGradientOptimizer<StateType>::optimize(OptStatus& status)  {
     SolverStatus primalStatus;
 
     // === Optimization parameters ===
-    const double tauR      = 1e-6;
-    const double tauPsi    = 1e-6;
+    const double tauR      = 1e-9;
+    const double tauPsi    = 1e-9;
     int k = 0;
 
     // === Logging and bookkeeping ===
