@@ -80,7 +80,7 @@ void ExactGradientOptimizer<StateType>::optimize(OptStatus& status)  {
     // === Final assignments ===
     logger.trim(k + 1);
     status.optVector            = z;
-    status.optIterations        = k;
+    status.optIterations        = k+1;
     status.optTime              = std::chrono::duration<double>(SimulationBasedOptimizer<StateType>::Clock::now() - globalStartTime).count();
     status.optGradNorm          = gradNorm;
     status.algorithmType        = OptStatus::AlgorithmType::Exact;

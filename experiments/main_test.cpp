@@ -8,6 +8,7 @@
 #include <algorithm>
 
 #include "SecondOrderSimulator.hpp"
+#include "InexactBFGSOptimizer.hpp"
 #include "InexactGradientOptimizer.hpp"
 #include "OptSettings.hpp"
 #include "OptStatus.hpp"
@@ -37,7 +38,7 @@ static double gamma1_scaled(int M) {
 }
 
 int main() {
-    fs::create_directories("outputs/gamma_pair_sweep_log");
+    fs::create_directories("outputs/BFGS_M_sweep2");
 
     // Problem/setup constants
     const double L = 1.0;
@@ -47,16 +48,17 @@ int main() {
 
     // ----- Fixed tolerances (gamma_1 = tauR, gamma_2 = tauPsi) -----
 //    const double gamma_1 = 6.025595860743576;  // tauR
-  //  const double gamma_2 = 5.888436553555889;  // tauPsi
+  //  const double gamma_2 = 5.888436553555889;  // tauPsi setTauPsiInit(5.865e-02);
+  //  setTauRInit(1.825e-03);
 
-    double gamma_1 = 0.97*21.24 * pow(16, 0.5194);//pow(10, 0.6);
-    double gamma_2 = 0.322 * pow(16, 0.453);//pow(10, 0.56);
+    double gamma_1 = 1e-3;//60.0;//1.0;//0.97*21.24 * pow(16, 0.5194);//pow(10, 0.6);
+    double gamma_2 = 1e-3;//3.0;///1e-1;//0.322 * pow(16, 0.453);//pow(10, 0.56);
 
     // Tagged file paths for this single pair
     const std::string g1_tok = sci_token(gamma_1, 8);
     const std::string g2_tok = sci_token(gamma_2, 8);
 
-    const std::string base_dir      = "outputs/gamma_pair_sweep_log/";
+    const std::string base_dir      = "outputs/BFGS_M_sweep2/";
     const std::string settings_path = base_dir + "settings_gamma1=" + g1_tok +
                                       "_gamma2=" + g2_tok + ".csv";
     const std::string results_path  = base_dir + "results_gamma1=" + g1_tok +
@@ -86,7 +88,7 @@ int main() {
               << std::fixed << std::setprecision(5);
 
     // Run for M = 16..128 (inclusive)
-    for (int M = 16; M <= 128; ++M) {
+    for (int M = 16; M <= 16; ++M) {
         std::cout << COLOR_MAGENTA << "▶ Running M = " << M << "..." << COLOR_RESET << std::flush;
 
         // Simulator + settings
@@ -94,13 +96,13 @@ int main() {
 
         OptSettings settings(z0, stepSize);
         settings.setGradTol(1e-6);
-        double gamma_1 = 0.97*21.24 * pow(M, 0.5194);
-        double gamma_2 = 0.5;//std::min(1.8, 0.322 * pow(M, 0.453));
+        //double gamma_1 = 0.97*21.24 * pow(M, 0.5194);
+        //double gamma_2 = 0.5;//std::min(1.8, 0.322 * pow(M, 0.453));
         settings.setTauRInit(gamma_1);   // tauR = gamma_1
         settings.setTauPsiInit(gamma_2); // tauPsi = gamma_2
 
         // Optimizer with constant decays
-        InexactGradientOptimizer<arma::vec> opt(sim, settings);
+        InexactBFGSOptimizer<arma::vec> opt(sim, settings);
         opt.setPrimalToleranceDecay (DecayFunctions::constant(gamma_1));
         opt.setAdjointToleranceDecay(DecayFunctions::constant(gamma_2));
 

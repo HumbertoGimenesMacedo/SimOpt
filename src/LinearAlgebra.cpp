@@ -452,9 +452,10 @@ void LinearAlgebra::gmres(const arma::vec& b, double tol, [[maybe_unused]] int d
         m = 1;
     } else {
         // Tuned parameters for use with max_m = 5
+        double tol_eff   = std::clamp(tol, 1e-12, 1.0);
         double base      = 0.2;
         double weightM   = 0.05 * M;
-        double weightTol = 0.6 * std::sqrt(-std::log10(tol));
+        double weightTol = 0.6 * std::sqrt(-std::log10(tol_eff));
 
         m = std::round(std::clamp(base + weightM + weightTol,
                                   static_cast<double>(min_m),

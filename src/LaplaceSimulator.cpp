@@ -1,5 +1,6 @@
 #include "LaplaceSimulator.hpp"
 #include "Utils.hpp"
+#include <random>
 #include <cassert>
 
 LaplaceSimulator::LaplaceSimulator(double L, int M, int p, AdjointMethod method) {
@@ -177,7 +178,133 @@ void LaplaceSimulator::generateCloud() {
     // Top-right corner (row=S, col=S)
     Z_(S, S)            = 0.0;
     selected_(S, S)     = 1.0;
+
+    // // --- Save the selected mask as physical coordinates ---
+    // {
+    //     std::ofstream fout("cloud_points.csv");
+    //     fout << "x,y,row,col\n";
+
+    //     // S already defined as M_ + 1
+    //     for (arma::uword r = 0; r <= static_cast<arma::uword>(S); ++r) {
+    //         for (arma::uword c = 0; c <= static_cast<arma::uword>(S); ++c) {
+    //             if (selected_(r, c) != 0.0) {
+    //                 double x = static_cast<double>(c) / static_cast<double>(S); // col -> x
+    //                 double y = static_cast<double>(r) / static_cast<double>(S); // row -> y
+    //                 fout << x << "," << y << "," << r << "," << c << "\n";
+    //             }
+    //         }
+    //     }
+    // }
 }
+
+// void LaplaceSimulator::generateCloud() {
+//     // === [0] Local RNG only for this function (same M_ => same cloud) ===
+//     // Knuth's constant helps spread seeds; xor with M_ to vary per grid size
+//     std::mt19937 rng(0x9E3779B9u ^ static_cast<unsigned>(M_));
+
+//     // === [1] Determine sample size and storage ===
+//     const int S = M_ + 1;   // number of bins along each axis
+//     const int V = 4;        // corners per bin
+//     arma::mat points(2, V * S);
+
+//     // === [2] Build the bin edges along each axis ===
+//     arma::mat bins(2, S);
+//     for (int i = 0; i <= M_; ++i) {
+//         bins(0, i) = x_(i);       // left/lower edge
+//         bins(1, i) = x_(i + 1);   // right/upper edge
+//     }
+
+//     // === [3] Randomly permute bin indices for Latin-Hypercube sampling ===
+//     arma::uvec idx = arma::linspace<arma::uvec>(0, M_, S);
+//     std::vector<arma::uword> xIndices(idx.begin(), idx.end());
+//     std::vector<arma::uword> yIndices(idx.begin(), idx.end());
+//     std::shuffle(xIndices.begin(), xIndices.end(), rng);
+//     std::shuffle(yIndices.begin(), yIndices.end(), rng);
+
+//     // 'allPoints' will hold the four corner samples for each of the S bins
+//     arma::mat allPoints(2 * V, S);
+
+//     // === [4] For each bin, pick four distinct corners at random ===
+//     for (int i = 0; i <= M_; ++i) {
+//         arma::uword xi = xIndices[i];
+//         arma::uword yi = yIndices[i];
+
+//         // Retrieve the x and y bounds of the chosen bins
+//         double x0 = bins(0, xi), x1 = bins(1, xi);
+//         double y0 = bins(0, yi), y1 = bins(1, yi);
+
+//         // Four corner coordinates
+//         std::vector<std::pair<double,double>> vertices = {
+//             { x0, y0 }, { x1, y0 },
+//             { x0, y1 }, { x1, y1 }
+//         };
+//         // Indices 0–3 to pick corners without replacement
+//         std::vector<int> choices = {0,1,2,3};
+
+//         for (int j = 0; j < V; ++j) {
+//             // Construct a distribution with current bounds (simplest/clear)
+//             std::uniform_int_distribution<int> dist(0, static_cast<int>(choices.size()) - 1);
+//             int r = dist(rng);
+//             int sel = choices[r];
+
+//             allPoints(2*j,   i) = vertices[sel].first;
+//             allPoints(2*j+1, i) = vertices[sel].second;
+
+//             choices.erase(choices.begin() + r);
+//         }
+//     }
+
+//     // === [5] Reorganize samples into 'points' for analytic evaluation ===
+//     for (int j = 0; j < V; ++j) {
+//         arma::uword start = S * j;
+//         arma::uword end   = S * (j + 1) - 1;
+//         points.cols(start, end) = allPoints.rows(2*j, 2*j+1);
+//     }
+
+//     // === [6] Evaluate the known analytic solution at each sample ===
+//     arma::vec values = analyticalSolution(points);
+
+//     // === [7] Map each sample back to its nearest grid index ===
+//     auto clamp_index = [&](arma::uword v) -> arma::uword {
+//         return (v > static_cast<arma::uword>(S)) ? static_cast<arma::uword>(S) : v;
+//     };
+
+//     for (int k = 0; k < V * S; ++k) {
+//         double xs = points(0, k);
+//         double ys = points(1, k);
+
+//         // Convert physical coordinate → grid index (0..S), with clamp
+//         arma::uword col = clamp_index(static_cast<arma::uword>(std::llround(xs * S)));
+//         arma::uword row = clamp_index(static_cast<arma::uword>(std::llround(ys * S)));
+
+//         Z_(row, col)        = values(k);
+//         selected_(row, col) = 1.0;
+//     }
+
+//     // === [8] Always include the two corner boundary points ===
+//     Z_(0, S)        = 0.0;
+//     selected_(0, S) = 1.0;
+//     Z_(S, S)        = 0.0;
+//     selected_(S, S) = 1.0;
+
+//     // // --- Save the selected mask as physical coordinates ---
+//     // {
+//     //     std::ofstream fout("cloud_points.csv");
+//     //     fout << "x,y,row,col\n";
+
+//     //     // S already defined as M_ + 1
+//     //     for (arma::uword r = 0; r <= static_cast<arma::uword>(S); ++r) {
+//     //         for (arma::uword c = 0; c <= static_cast<arma::uword>(S); ++c) {
+//     //             if (selected_(r, c) != 0.0) {
+//     //                 double x = static_cast<double>(c) / static_cast<double>(S); // col -> x
+//     //                 double y = static_cast<double>(r) / static_cast<double>(S); // row -> y
+//     //                 fout << x << "," << y << "," << r << "," << c << "\n";
+//     //             }
+//     //         }
+//     //     }
+//     // }
+// }
+
 
 arma::vec LaplaceSimulator::analyticalSolution(const arma::mat& samples) const {
     const double pi       = arma::datum::pi;
@@ -239,8 +366,11 @@ void LaplaceSimulator::solvePrimal(const arma::vec& z,
      // === [0] Debug assertions for input sanity ===
     assert(z.is_finite() &&
            "solvePrimal: z contains NaN or Inf");
-    assert(tol < 0.0 || !std::isfinite(tol) &&
-           "solvePrimal: tol must be > 0 and finite");
+    // LaplaceSimulator.cpp, ~line 242
+    assert( (tol > 0.0 && std::isfinite(tol)) && "solvePrimal: tol must be > 0 and finite" );
+
+    //assert(tol < 0.0 || !std::isfinite(tol) &&
+      //     "solvePrimal: tol must be > 0 and finite");
     assert(static_cast<int>(z.n_elem) == p_ + 1 &&
            "solvePrimal: z.size() must equal p_+1");
 

@@ -92,8 +92,12 @@ void InexactBFGSOptimizer<StateType>::optimize(OptStatus& status) {
             return;
         }
         
-       // std::cout << "Iteration " << k 
-        // << " GradNorm = " << gradBarNorm << "\n";
+    //    std::cout << "Iteration " << k
+    //       << "  GradNorm = "
+    //       << std::scientific << std::setprecision(6)  // 6 digits after the decimal
+    //       << gradBarNorm
+    //       << std::defaultfloat                        // reset formatting
+    //       << '\n';
 
         status.numSolverCalls  += solverCallsThisIter;
         status.numAdjointCalls += adjointCallsThisIter;
@@ -105,15 +109,7 @@ void InexactBFGSOptimizer<StateType>::optimize(OptStatus& status) {
             break;
         }
 
-        // === Compute BFGS direction ===
-        arma::vec p;
-        if (k == 0) {
-            p = -this->stepFunc_(k) * gradBar;
-            gradNorm0 = gradBarNorm;
-        } else {
-            arma::vec s = z - zPrev;
-            arma::vec y = gradBar - gradBarPrev;
-/*
+        /*
             double sy   = arma::dot(s, y);
             double yHy  = arma::dot(y, H * y);
             double ratio = sy / yHy;
@@ -128,8 +124,49 @@ void InexactBFGSOptimizer<StateType>::optimize(OptStatus& status) {
                 sy = arma::dot(s, y);
             }*/
 
+        // === Compute BFGS direction ===
+        arma::vec p;
+        if (k == 0) {
+            p = -this->stepFunc_(k) * gradBar;
+            gradNorm0 = gradBarNorm;
+        } else {
+            arma::vec s = z - zPrev;
+            arma::vec y = gradBar - gradBarPrev;
+
+
             double sy   = arma::dot(s, y);
-/*            double yHy  = arma::dot(y, H * y);
+            double yHy  = arma::dot(y, H * y);
+
+            // 1) Guard tiny yHy before ratio
+            const double epsAbs = 1e-16;
+            // Guard: unreliable curvature (tiny yHy) -> skip update, pick a safe direction
+            if (yHy <= epsAbs) {
+
+                arma::vec candidate_p = -H * gradBar;
+                double pNorm    = arma::norm(candidate_p, 2);
+                double dotCheck = arma::dot(gradBar, candidate_p);
+
+                if (pNorm > 1e-12 && -dotCheck >= c1 * gradBarNorm * gradBarNorm) {
+                    // normalized quasi-Newton direction
+                    p = this->stepFunc_(k) * candidate_p * (gradBarNorm / pNorm);
+                } else {
+                    // fallback: normalized steepest descent
+                    p = -this->stepFunc_(k) * gradBar;
+                }
+
+               // ++badCurvatureCount;
+             //   if (k % 30 == 0 ) {
+               //                     double eta = 1e-3;                  // small, keeps SPD
+                 //   H = (1.0 - eta) * H + eta * I;      // ← soft refresh
+                 //   H = I;                      // regularize after repeated issues
+                //    badCurvatureCount = 0;
+              //  }
+
+                // Skip the rest of the BFGS update block for this iteration
+                // (use `continue;` if inside a loop, or `goto after_direction;` as in your layout)
+                goto after_direction;
+            }
+
             double ratio = sy / yHy;
 
             // Compute damping factor
@@ -143,7 +180,7 @@ void InexactBFGSOptimizer<StateType>::optimize(OptStatus& status) {
 
                 y = theta * y + (1.0 - theta) * H * y;
                 sy = arma::dot(s, y);
-            }*/
+            }
 
             double epsRel = std::sqrt(std::numeric_limits<double>::epsilon());
             double curvatureThreshold = epsRel * arma::norm(s) * arma::norm(y);
@@ -155,6 +192,7 @@ void InexactBFGSOptimizer<StateType>::optimize(OptStatus& status) {
 
                 H += ((sy + arma::dot(y, Hy)) * rho * rho) * (s * st)
                    - rho * (Hy * st + s * (y.t() * H));
+                
 
                 arma::vec candidate_p = -H * gradBar;
                 double dotCheck = arma::dot(gradBar, candidate_p);
@@ -164,7 +202,7 @@ void InexactBFGSOptimizer<StateType>::optimize(OptStatus& status) {
                     p = this->stepFunc_(k) * candidate_p * gradBarNorm / pNorm;
                     badCurvatureCount = 0;
                 } else {
-                    std::cerr << "[Warning] Direction p failed descent check at iter " << k << ".\n";
+                    //std::cerr << "[Warning] Direction p failed descent check at iter " << k << ".\n";
                     p = -this->stepFunc_(k) * gradBar;
                     ++badCurvatureCount;
                 }
@@ -174,7 +212,7 @@ void InexactBFGSOptimizer<StateType>::optimize(OptStatus& status) {
                 ++badCurvatureCount;
 
                 if (badCurvatureCount >= maxBadCurvature) {
-                    std::cerr << "[Info] Regularizing H due to repeated bad curvature.\n";
+                    //std::cerr << "[Info] Regularizing H due to repeated bad curvature.\n";
                     H = I;
                     badCurvatureCount = 0;
                 }
@@ -182,7 +220,7 @@ void InexactBFGSOptimizer<StateType>::optimize(OptStatus& status) {
                 p = -this->stepFunc_(k) * gradBar;
             }
         }
-
+        after_direction: ;
         // === Update iterate and histories ===
         zPrev = z;
         gradBarPrev = gradBar;
@@ -198,7 +236,7 @@ void InexactBFGSOptimizer<StateType>::optimize(OptStatus& status) {
 
     // === Final status output ===
     status.optVector           = z;
-    status.optIterations       = k;
+    status.optIterations       = k + 1;
     status.optTime             = std::chrono::duration<double>(SimulationBasedOptimizer<StateType>::Clock::now() - globalStartTime).count();
     status.optGradNorm         = gradBarNorm;
     this->simulator_.evaluateObjective(uBar, z, f);
