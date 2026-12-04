@@ -1,40 +1,50 @@
-# === Build Artifacts ===
-/bin/
+# Build trees
 /build/
+/build-*/
+/build_old/
+/bin/
+/out/
+CMakeUserPresets.json
+
+# Run outputs (experiments write here; figures are regenerated from data)
+/runs/
 /outputs/
 
-# === Temporary and Log Files ===
-*.log
-*.tmp
-*.out
-*.bak
+# Generated documentation (published by CI)
+/docs/html/
+/docs/latex/
 
-# === IDE/Editor Config ===
-.vscode/
-.idea/
-
-# === OS-Specific Garbage ===
-.DS_Store
-Thumbs.db
-
-# === Editor/Backup Files ===
-*~
-*.swp
-
-# === Object and Library Files ===
+# Objects and binaries
 *.o
+*.obj
 *.a
 *.so
+*.dll
 *.lib
+*.exe
 
-# === Generated Content ===
-*.csv
-*.json
-*.pdf
-*.png
-*.svg
+# Logs and temporaries
+*.log
+*.tmp
+*.bak
 
-# === LaTeX Outputs (if used) ===
+# Editors and OS
+.vscode/
+.idea/
+*~
+*.swp
+.DS_Store
+Thumbs.db
+*:Zone.Identifier
+*Zone.Identifier
+
+# Python
+__pycache__/
+*.pyc
+*.egg-info/
+.venv/
+
+# LaTeX
 *.aux
 *.toc
 *.lof
@@ -42,10 +52,3 @@ Thumbs.db
 *.fls
 *.fdb_latexmk
 *.synctex.gz
-
-# === Python Cache (if plotting in Python) ===
-__pycache__/
-*.pyc
-
-# === Miscellaneous ===
-*.test  # Only if your build system generates .test binaries

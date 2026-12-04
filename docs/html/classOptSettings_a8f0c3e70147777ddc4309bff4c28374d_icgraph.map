@@ -1,9 +1,0 @@
-<map id="OptSettings::setStepStrategy" name="OptSettings::setStepStrategy">
-<area shape="rect" id="Node000001" title="Set the step size strategy." alt="" coords="236,55,447,80"/>
-<area shape="rect" id="Node000002" href="$classOptSettings.html#af04e8783de643c66012bbd988d3a27a0" title="Default constructor. Initializes with default tolerances and a placeholder design vector." alt="" coords="5,5,188,31"/>
-<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="264,55,160,33,161,28,265,49"/>
-<area shape="rect" id="Node000003" href="$classOptSettings.html#ae2592e2879b65438580b432c1e8fdc0e" title="Constructor with only the design vector, using default tolerances and strategy." alt="" coords="5,55,188,80"/>
-<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="222,70,188,70,188,65,222,65"/>
-<area shape="rect" id="Node000004" href="$classOptSettings.html#a9e69255388baddac178ba0534eb4f2f1" title="Full constructor with all parameters." alt="" coords="5,104,188,129"/>
-<area shape="poly" id="edge3_Node000001_Node000004" title=" " alt="" coords="265,85,161,107,160,101,264,80"/>
-</map>

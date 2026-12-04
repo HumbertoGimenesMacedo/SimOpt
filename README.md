@@ -25,7 +25,7 @@ src/             # Core C++ source files
 test/            # Catch2-based unit tests
 experiments/     # Self-contained numerical experiments
 outputs/         # Results and diagnostics (CSV/JSON/logs)
-docs/            # Doxygen-generated documentation
+docs/            # Design notes (Doxygen HTML is generated, not committed)
 ```
 
 ---
@@ -123,6 +123,15 @@ xdg-open docs/html/index.html
 
 ---
 
-## © License
+## Citation
 
-© 2025 Humberto Gimenes Macedo — All rights reserved.
+If you use SimOpt, please cite the thesis that defines the methods it implements
+(see `CITATION.cff`; GitHub shows a "Cite this repository" button):
+
+> MACEDO, H. G. *Métodos inexatos de primeira ordem com direções gerais em otimização
+> restrita por equações diferenciais: análise de convergência e de propagação de erro.*
+> Tese (Doutorado em Pesquisa Operacional), ITA/UNIFESP, São José dos Campos, 2026.
+
+## License
+
+MIT, see `LICENSE`. © 2025–2026 Humberto Gimenes Macedo.

@@ -1,9 +1,0 @@
-<map id="include/OptSettings.hpp" name="include/OptSettings.hpp">
-<area shape="rect" id="Node000001" title="Defines the OptSettings class to configure a simulation&#45;based optimization run." alt="" coords="68,5,245,31"/>
-<area shape="rect" id="Node000002" title=" " alt="" coords="5,79,89,104"/>
-<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="141,33,78,73,75,69,138,28"/>
-<area shape="rect" id="Node000003" title=" " alt="" coords="113,79,200,104"/>
-<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="159,31,159,65,154,65,154,31"/>
-<area shape="rect" id="Node000004" title=" " alt="" coords="225,79,283,104"/>
-<area shape="poly" id="edge3_Node000001_Node000004" title=" " alt="" coords="174,29,228,68,225,72,171,33"/>
-</map>

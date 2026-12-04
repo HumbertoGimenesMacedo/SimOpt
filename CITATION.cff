@@ -1,0 +1,35 @@
+cff-version: 1.2.0
+message: >-
+  If you use SimOpt in academic work, please cite the doctoral thesis below,
+  which defines the ARTEA oracle and the IGDM-D framework implemented here.
+title: "SimOpt: inexact first-order methods for PDE/ODE-constrained optimization"
+type: software
+authors:
+  - family-names: Macedo
+    given-names: Humberto Gimenes
+license: MIT
+repository-code: "https://github.com/HumbertoGimenesMacedo/SimOpt"
+keywords:
+  - PDE-constrained optimization
+  - inexact gradient
+  - adjoint method
+  - BFGS
+  - error propagation
+preferred-citation:
+  type: thesis
+  thesis-type: "Doctoral thesis (Tese de Doutorado), Pesquisa Operacional"
+  title: >-
+    Métodos inexatos de primeira ordem com direções gerais em otimização
+    restrita por equações diferenciais: análise de convergência e de
+    propagação de erro
+  authors:
+    - family-names: Macedo
+      given-names: Humberto Gimenes
+  institution:
+    name: "Instituto Tecnológico de Aeronáutica (ITA) and Universidade Federal de São Paulo (UNIFESP)"
+    city: "São José dos Campos"
+    country: BR
+  year: 2026
+  number: "TD008/2026"
+  pages: 243
+  language: por
