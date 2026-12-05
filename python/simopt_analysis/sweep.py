@@ -47,6 +47,7 @@ def run_one(exe, base: dict, params: dict, out_dir, repeat: int = 0, timeout=Non
                iterations=s["iterations"], seconds=s["seconds"], cpu_seconds=s.get("cpu_seconds"),
                state_solves=s["state_solves"], adjoint_solves=s["adjoint_solves"],
                state_iters=s["state_iters"], adjoint_iters=s["adjoint_iters"],
+               state_s=s.get("state_seconds"), adjoint_s=s.get("adjoint_seconds"), probe_s=s.get("probe_seconds", 0.0),
                fallbacks=s["fallbacks"], uncertified=s["uncertified"], grad_norm=s["grad_norm"],
                ref_grad_norm=r.reference_grad_norm, objective=s["objective"])
     return row

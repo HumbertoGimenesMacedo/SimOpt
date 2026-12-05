@@ -107,9 +107,15 @@ json presetDefaults(const std::string& preset, const std::string& problem, const
     // ---- recommended: every free constant chosen so that H.8, H.12 and H.13 hold together ----
     // (values set by the studies in experiments/, see docs/PARAMETERS.md)
     if (!thesis) {
-        if (method != "gd")
-            c["oracle"]["gamma"] = {{"type", "calibrated"}, {"zeta_safety", 0.5}, {"cost_split", "measured"}};
-        if (method == "ibfgs") c["direction"]["h8"]["c1p"] = 0.5;
+        if (method == "igd")  // E04: a small zeta pays for itself through the longer step of H.13
+            c["oracle"]["gamma"] = {{"type", "calibrated"}, {"zeta_safety", 0.03}, {"first_probe_gap", 1},
+                                    {"cost_split", "measured"}};
+        if (method == "ibfgs") {  // E05 (best geometric mean over ODE and Laplace), confirmed by E05b
+            c["oracle"]["gamma"] = {{"type", "calibrated"}, {"zeta_safety", 0.05}, {"cost_split", "measured"}};
+            c["direction"]["h8"]["c1p"] = 0.4;
+            c["direction"]["curvature"] = "skip_if_not_positive";
+            c["direction"]["h0"] = "identity";
+        }
         c["step"] = {{"type", "theory"}, {"theta", 0.9}, {"adapt", true}, {"lipschitz", "hessian"}, {"zeta", "auto"}};
     }
     c["stop"] = {{"grad_tol", 1e-6}, {"max_iters", 100000000}, {"max_time", 86400.0},
