@@ -63,7 +63,7 @@ json presetDefaults(const std::string& preset, const std::string& problem, const
                         {"alpha_range", "thesis"},
                         {"state_guess", "previous"},
                         {"adjoint_guess", thesis ? "zero" : "previous"},
-                        {"gmres_restart", thesis ? json("legacy_adaptive") : json(4)},
+                        {"gmres_restart", thesis ? json("legacy_adaptive") : json(6)},  // E03b
                         {"gmres_max_restarts", 500},
                         {"gmres_reorth", "always"},
                         {"precond_omega", "legacy_fit"}};
@@ -116,7 +116,7 @@ json presetDefaults(const std::string& preset, const std::string& problem, const
             c["direction"]["curvature"] = "skip_if_not_positive";
             c["direction"]["h0"] = "identity";
         }
-        c["step"] = {{"type", "theory"}, {"theta", 0.9}, {"adapt", true}, {"lipschitz", "hessian"}, {"zeta", "auto"}};
+        c["step"] = {{"type", "theory"}, {"theta", "auto"}, {"adapt", "auto"}, {"lipschitz", "hessian"}, {"zeta", "auto"}};
     }
     c["stop"] = {{"grad_tol", 1e-6}, {"max_iters", 100000000}, {"max_time", 86400.0},
                  {"divergence_factor", 100.0}, {"stop_if_not_certified", false}};
@@ -350,9 +350,28 @@ Experiment build(const json& c, const instrument::EventBus* bus) {
         }
         step.zeta = zeta;
         step.factor = optim::admissibleStepFactor(h8.c1p, h8.c2p, zeta);
-        step.theta = get<double>(sc, "theta");
+        // theta < 1 leaves room for gamma > 0 in H.13 and for the error of the estimated L, which
+        // is a lower bound of the Lipschitz constant on the level set unless F is quadratic.
+        // "auto" (E06): 0.99 with exact L (quadratic F, nothing to re-estimate), otherwise 0.9 and
+        // scheduled re-estimates (at 0.99 GD diverges on the ODE: L grows ~3 % along the path).
+        const bool exactL = e.problem->constantHessian();
+        const json& th = sc.at("theta");
+        if (th.is_string()) {
+            require(th.get<std::string>() == "auto", "step.theta: number in (0, 1) or 'auto'");
+            step.theta = exactL ? 0.99 : 0.9;
+        } else {
+            step.theta = th.get<double>();
+        }
         require(step.theta > 0 && step.theta < 1, "step.theta must be in (0, 1) (H.13 needs gamma > 0)");
-        step.adapt = sc.value("adapt", true);
+        const json ad = sc.value("adapt", json(true));
+        if (ad.is_string()) {
+            require(ad.get<std::string>() == "auto", "step.adapt: true | false | 'auto'");
+            step.adapt = !exactL;
+        } else {
+            step.adapt = ad.get<bool>();
+        }
+        e.config["step"]["theta_value"] = step.theta;
+        e.config["step"]["adapt_value"] = step.adapt;
         const json& L = sc.at("lipschitz");
         if (L.is_number()) {
             step.lipschitz = L.get<double>();

@@ -594,3 +594,14 @@ Critérios, nesta ordem: (1) não alterar método nem teoria; (2) desempenho; (3
 2. Ablação, uma mudança por vez sobre o `thesis`: teste da H.8 depois de normalizar → H0 Shanno–Phua → `NoiseAwareSkip` → `Previous` → `CalibratedGamma`. Medir tempo, iterações, solves, trocas para −ĝ e certificação.
 3. Varredura de c1' ∈ {1e-3, 1e-2, 0,1, 0,3} com `CalibratedGamma`: escolher o c1' de menor tempo total.
 4. Conferir em todas as execuções o gradiente exato no ponto final (para evitar convergência falsa).
+
+## Atualizações após a implementação
+
+* `StepRule` ganhou o tipo `theory`: `t = θ · 2c1/(c2² L)` (Thm. 6.4 + H.13), com `L` estimado pela
+  Hessiana de F (`oracle/curvature`) e reestimado em k = 100, 400, … quando F não é quadrática
+  (`Problem::constantHessian()`); ver `docs/PARAMETERS.md`, E06.
+* `CalibratedGamma` corrige a escala de D com o erro medido no próprio run (realimentação), o que
+  faz H.12 valer também para resoluções com partida a quente.
+* GMRES: Arnoldi por Gram–Schmidt clássico duas vezes (CGS2) com varredura fundida; reduções com
+  quatro acumuladores. AF1: resoluções de coluna intercaladas de quatro em quatro.
+* O preset `recommended` é o padrão; todos os seus valores vêm dos estudos em `experiments/`.

@@ -23,7 +23,8 @@ The `thesis` preset is kept to reproduce Sec. 7.1 exactly; it is not a recommend
 * Thm. 6.4 turns H.8 + H.12 into `c1 = (c1' − ζ c2')/(1 + ζ)²` and `c2 = c2'/(1 − ζ)` for the
   exact gradient, and H.13 / Lemma 6.5 require `t_k ≤ (2 c1 − γ)/(c2² L)`.
 * The step is therefore `t = θ · 2 c1/(c2² L)` with `θ < 1`. `L` is the spectral radius of the
-  Hessian of `F` (Prop. 2.2 / H.6), estimated at `z0` and re-estimated at `k = 100, 400, …`.
+  Hessian of `F` (Prop. 2.2 / H.6), estimated at `z0` by central differences of tight gradients;
+  for a non-quadratic `F` it is re-estimated at `k = 100, 400, 1600, …` and never decreased.
 
 A small `ζ` costs solver work at every iteration but allows a long step; a large `ζ` makes
 solves cheap but shrinks the step (for IGD the factor `2(1 − ζ)³/(1 + ζ)²` is 1.2 at ζ = 0.1
@@ -42,13 +43,13 @@ Two findings about the settings of Sec. 7.1 follow from these relations:
 |---|---|---|---|
 | state initial guess | boundary (ODE), previous (Laplace) | previous | E02 |
 | adjoint initial guess | previous (ODE), zero (Laplace) | previous | E02 |
-| GMRES restart (Laplace adjoint) | legacy adaptive | _pending_ | E03 |
+| GMRES restart (Laplace adjoint) | legacy adaptive | m = 6 | E03, E03b |
 | block-SOR preconditioner ω | legacy fit `2.08188 − 2.52909/M^0.59664` | legacy fit | E03 |
 | tolerance controller | fixed γ | calibrated γ with error feedback | H.12 checks below |
 | ζ (IGD) | — (γ = 60, 3) | ζ = 0.03, first probe at k = 1 | E04 |
 | c1', ζ, curvature, H₀ (IBFGS) | 10⁻³, — (γ = 10⁻³, 10⁻¹), skip, I | c1' = 0.4, ζ = 0.05 c1' = 0.02, skip, I | E05, E05b |
-| step | `c/n_s` | `θ · 2 c1/(c2² L)` | Thm. 6.4, H.13; θ from E06 |
-| tolerance ceiling | τ₀ | _pending_ | E07 |
+| step | `c/n_s` | `θ · 2 c1/(c2² L)`; θ = 0.99 if F is quadratic (L exact), else θ = 0.9 with L re-estimated at k = 100, 400, … | Thm. 6.4, H.13, E06 |
+| tolerance ceiling | τ₀ | τ₀ (Alg. 7) | E07 |
 
 ### E02 — initial guesses
 
@@ -122,3 +123,60 @@ For GD at M = 64 the adjoint is three quarters of the time (tight fixed toleranc
 give 41.3, 42.7, 46.4 s. The GMRES kernel was then rewritten (four-way reductions, CGS2 with one
 fused sweep per pass), which lowers the cost per iteration from 14.5–16 to 10–12 ns per unknown
 and makes longer restarts cheaper; E03b re-measures m with the new kernel.
+
+E03b, same GD run with the new kernel (identical iterates for every m, so only the solver cost
+differs): m = 3, 4, 6 give 31.7, 29.6, 28.9 s (adjoint 25.8, 24.2, 23.7 s), against 41–46 s with
+the previous kernel. m = 6 is the default. (In the IBFGS run the iterates differ with m, so total
+adjoint work there reflects the path, not the restart length.)
+
+### E05b — IBFGS confirmation at M = 64
+
+Seconds to `‖g̃‖ ≤ 10⁻⁶` (ζ = 0.05 c1', H₀ = I):
+
+| c1' | curvature | ODE M=64 | Laplace M=64 |
+|---|---|---|---|
+| 0.2 | skip | 5.69 | 3.57 |
+| **0.4** | **skip** | **3.47** | **4.88** |
+| 0.8 | skip | 2.51 | 5.20 |
+| 0.2 | Powell | 9.17 | 2.92 |
+| 0.4 | Powell | 7.19 | 4.39 |
+| 0.8 | Powell | 4.72 | 4.79 |
+
+Skip beats Powell damping on the ODE at every c1' and is within noise on Laplace. Over the four
+cases of E05 and E05b (ODE and Laplace, M = 32 and 64) the geometric mean is 1.17 s for c1' = 0.4
+and 1.56 s for c1' = 0.8, so c1' = 0.4 with skip stays the default. For comparison, the thesis
+settings take 116 s (ODE M = 64) with this code and 47.5 s with the pre-2.0 code.
+
+### E06 — fraction θ of the admissible step
+
+`θ < 1` must cover two things: the slack `γ > 0` of H.13, and the error of the estimated `L`.
+Estimated at one point, `L` is a lower bound of the Lipschitz constant on the level set unless the
+Hessian is constant. Seconds (re-estimation on; "div." = diverged):
+
+| case | θ = 0.5 | 0.8 | 0.9 | 0.95 | 0.99 |
+|---|---|---|---|---|---|
+| ODE GD 32 | 6.65 | 4.45 | 4.08 | 3.91 | div. |
+| ODE IGD 32 | 1.73 | 1.16 | 0.92 | 0.85 | 0.81 |
+| ODE IBFGS 32 | 3.68 | 1.16 | 0.38 | 0.53 | 0.29 |
+| Laplace GD 32 | 3.55 | 2.35 | 2.41 | 2.25 | 2.21 |
+| Laplace IGD 32 | 0.77 | 0.62 | 0.52 | 0.48 | 0.48 |
+| Laplace IBFGS 32 | 0.84 | 0.54 | 0.17 | 0.20 | 0.15 |
+| ODE GD 64 | | | 20.9 | | div. |
+| ODE IGD 64 | | | 6.11 | | 5.50 |
+| ODE IBFGS 64 | | | 4.14 | | 1.79 |
+| Laplace GD 64 | | | 29.4 | | 29.1 |
+| Laplace IGD 64 | | | 6.49 | | 4.24 |
+| Laplace IBFGS 64 | | | 5.15 | | 4.19 |
+
+On the ODE, `L` grows from 19.68 at `z0` to 20.24 along the path; GD, whose admissible step is
+exactly `2/L`, diverges at θ = 0.99 (with or without re-estimation, before the first re-estimate
+at k = 100). The Laplace objective is quadratic (the state is linear in z), its `L` is exact
+(53.75 at M = 32), and θ = 0.99 is safe and fastest for every method. Hence `theta = "auto"`:
+0.99 when the problem declares a constant Hessian (`Problem::constantHessian()`, then nothing is
+re-estimated), 0.9 with scheduled re-estimation otherwise, a 10 % margin for the growth of `L`.
+
+### E07 — tolerance ceiling
+
+Removing the ceiling `τ ≤ τ₀` of Alg. 7 changes nothing measurable: IGD produces the same
+iterates (ODE 0.83–0.92 s, Laplace 0.49–0.55 s, noise), IBFGS within its path noise. The ceiling
+of Alg. 7 is kept.

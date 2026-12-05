@@ -10,6 +10,7 @@
 #include "simopt/optim/igdmd.hpp"
 #include "simopt/oracle/artea.hpp"
 #include "simopt/oracle/curvature.hpp"
+#include "simopt/problems/laplace2d.hpp"
 #include "simopt/problems/second_order_ode.hpp"
 
 using namespace simopt;
@@ -182,4 +183,17 @@ TEST_CASE("Curvature estimate: the ODE Hessian at the reference parameters is PS
     CHECK(c.lipschitz > 0);
     for (std::size_t i = 0; i < 8; ++i)  // Hessian of a least-squares objective near its minimum: ~PSD
         CHECK(c.eigenvalues[i] > -1e-3 * c.lipschitz);
+}
+
+TEST_CASE("Curvature estimate: Laplace declares a constant Hessian and it is", "[oracle][step]") {
+    problems::Laplace2D::Options lo;
+    lo.M = 12;
+    problems::Laplace2D p(lo);
+    REQUIRE(p.constantHessian());
+    const auto a = oracle::estimateCurvature(p, {0.5, 1.0, 0.25});
+    const auto b = oracle::estimateCurvature(p, {-2.0, 3.0, 1.5});
+    CHECK(a.lipschitz == Approx(b.lipschitz).epsilon(1e-5));
+    problems::SecondOrderOde::Options po;
+    po.M = 16;
+    CHECK_FALSE(problems::SecondOrderOde(po).constantHessian());
 }

@@ -54,6 +54,10 @@ public:
     virtual void reducedGradient(const Vec& z, const Workspace& ws, Vec& grad) const = 0;
     /// F(z) evaluated with the current state of `ws` (no solve).
     virtual double objective(const Vec& z, const Workspace& ws) const = 0;
+    /// True when the reduced objective is quadratic in z (state linear in z, least-squares
+    /// misfit), so its Hessian is constant and a Lipschitz constant estimated at one point is
+    /// exact everywhere (used by the theory step rule).
+    virtual bool constantHessian() const { return false; }
 
     /// Forget the warm start of one equation (its next solve starts from zero).
     virtual void resetWarmStart(Workspace& ws, Equation eq) const = 0;

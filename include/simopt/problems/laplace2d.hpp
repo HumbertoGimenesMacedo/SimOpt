@@ -51,6 +51,8 @@ public:
     SolveReport solveAdjoint(const Vec& z, const SolveControl& ctl, Workspace& ws) const override;
     void reducedGradient(const Vec& z, const Workspace& ws, Vec& grad) const override;
     double objective(const Vec& z, const Workspace& ws) const override;
+    /// u is linear in the boundary coefficients z and F is a least-squares misfit: F is quadratic.
+    bool constantHessian() const override { return true; }
     void resetWarmStart(Workspace& ws, Equation eq) const override;
     using Problem::resetWarmStart;
 
