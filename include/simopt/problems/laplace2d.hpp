@@ -37,7 +37,14 @@ public:
         InitialGuess stateGuess = InitialGuess::Previous;
         InitialGuess adjointGuess = InitialGuess::Previous;
         linalg::GmresRestart restart{};       ///< restart rule of the adjoint GMRES
-        double precondOmega = -1.0;           ///< block-SOR weight; < 0: fit of the original code
+        /// Block-SOR weight of the adjoint preconditioner:
+        ///   LineSor   optimal SOR weight for line (column-block) SOR on the 5-point Laplacian,
+        ///             rho = cos(pi h)/(2 - cos(pi h)), omega = 2/(1 + sqrt(1 - rho^2));
+        ///   LegacyFit fit of the original code, 2.08188 - 2.52909/M^0.59664 (approximates the
+        ///             former to 0.5 %; kept for the thesis preset).
+        enum class PrecondOmega { LineSor, LegacyFit };
+        PrecondOmega precondRule = PrecondOmega::LineSor;
+        double precondOmega = -1.0;           ///< > 0 overrides the rule
     };
 
     explicit Laplace2D(Options opt);

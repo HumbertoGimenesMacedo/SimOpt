@@ -44,7 +44,8 @@ Two findings about the settings of Sec. 7.1 follow from these relations:
 | state initial guess | boundary (ODE), previous (Laplace) | previous | E02 |
 | adjoint initial guess | previous (ODE), zero (Laplace) | previous | E02 |
 | GMRES restart (Laplace adjoint) | legacy adaptive | m = 6 | E03, E03b |
-| block-SOR preconditioner ω | legacy fit `2.08188 − 2.52909/M^0.59664` | legacy fit | E03 |
+| block-SOR preconditioner ω | legacy fit `2.08188 − 2.52909/M^0.59664` | optimal line-SOR weight (closed form) | E03, `simopt_omega_check` |
+| SOR ω (ODE) | eq. (2.48) | eq. (2.48) | `simopt_omega_check` |
 | tolerance controller | fixed γ | calibrated γ with error feedback | H.12 checks below |
 | ζ (IGD) | — (γ = 60, 3) | ζ = 0.03, first probe at k = 1 | E04 |
 | c1', ζ, curvature, H₀ (IBFGS) | 10⁻³, — (γ = 10⁻³, 10⁻¹), skip, I | c1' = 0.4, ζ = 0.05 c1' = 0.02, skip, I | E05, E05b |
@@ -214,3 +215,30 @@ norm at the final point.
   `recommended` preset stays inside the theory and pays for it here. Running outside the
   hypotheses remains possible with explicit settings (or `preset = thesis`), but then Theorem 6.9
   does not cover the run.
+
+### Relaxation factors (`simopt_omega_check`)
+
+**ODE, eq. (2.48).** For the tridiagonal Toeplitz matrix of `z0 y'' + z1 y' + z2 y` (sub-, main and
+super-diagonal `a, b, c`) the Jacobi spectral radius is `ρ_J = 2√(ac) cos(π/(M+1))/|b|` and the
+matrix is consistently ordered, so `ω = 2/(1 + √(1 − ρ_J²))` is Young's optimum (with `ac < 0`
+the Jacobi eigenvalues are imaginary and the same expression gives `2/(1 + √(1 + |ρ_J|²)) < 1`,
+again optimal). Brute force over ω (step 5·10⁻⁴, cold start to a 10⁻¹⁰ relative residual) puts
+the minimum 0.0003–0.0018 above the formula for three z and M = 32–256; at the formula SOR needs
+1–10 % more iterations, the transient of the 2×2 Jordan block that SOR has at exactly the optimal
+ω (error ~ n ρⁿ). The effect is a finite-n one and depends on the tolerance; the warm-started
+solves of the inexact methods take 1–14 SOR iterations, so (2.48) is kept as is.
+
+**Laplace adjoint preconditioner.** One forward block-SOR sweep with column blocks
+`T = tridiag(1, −4, 1)`. Block Jacobi has spectral radius `ρ = cos(πh)/(2 − cos(πh))`,
+`h = 1/(M+1)`, the matrix is block consistently ordered, and Young's formula gives
+`ω = 2/(1 + √(1 − ρ²))` (1.7637, 1.8722, 1.9334 at M = 32, 64, 128). The fit of the original code
+approximates it (1.7620, 1.8704, 1.9420) and drifts with M. GMRES(6), cold, tol 10⁻⁸:
+
+| M | closed form | legacy fit | fastest in the sweep (step 0.02) |
+|---|---|---|---|
+| 32 | 96 it, 1.01 ms | 96 it, 1.05 ms | the closed form |
+| 64 | 180 it, 8.0 ms | 198 it, 9.0 ms | ω = 1.88: 186 it, 8.0 ms |
+| 128 | 390 it, 70.8 ms | 432 it, 79.2 ms | the closed form |
+
+In a full GD run (Laplace, M = 64) the adjoint takes 6 % fewer GMRES iterations than with the
+fit. The closed form is the default; the thesis preset keeps the fit.

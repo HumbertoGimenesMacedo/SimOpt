@@ -78,9 +78,17 @@ Laplace2D::Laplace2D(Options opt) : opt_(std::move(opt)) {
 
     // ---- adjoint preconditioner ----
     precondLine_ = linalg::ToeplitzThomas(M_, 1.0, -4.0, 1.0);
-    omegaP_ = opt_.precondOmega > 0.0
-                  ? opt_.precondOmega
-                  : std::clamp(2.08188 - 2.52909 / std::pow(double(M_), 0.59664), 1.0, 2.0);
+    if (opt_.precondOmega > 0.0) {
+        omegaP_ = opt_.precondOmega;
+    } else if (opt_.precondRule == Options::PrecondOmega::LineSor) {
+        // block Jacobi with column blocks: spectral radius cos(pi h)/(2 - cos(pi h)); the matrix
+        // is block consistently ordered, so Young's formula gives the optimal SOR weight
+        const double cs = std::cos(M_PI * h_);
+        const double rho = cs / (2.0 - cs);
+        omegaP_ = 2.0 / (1.0 + std::sqrt(1.0 - rho * rho));
+    } else {
+        omegaP_ = std::clamp(2.08188 - 2.52909 / std::pow(double(M_), 0.59664), 1.0, 2.0);
+    }
     if (opt_.restart.kind == linalg::GmresRestart::Kind::LegacyAdaptive) opt_.restart.gridM = M_;
 
     buildSamples();

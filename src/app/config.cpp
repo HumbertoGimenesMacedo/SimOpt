@@ -66,7 +66,7 @@ json presetDefaults(const std::string& preset, const std::string& problem, const
                         {"gmres_restart", thesis ? json("legacy_adaptive") : json(6)},  // E03b
                         {"gmres_max_restarts", 500},
                         {"gmres_reorth", "always"},
-                        {"precond_omega", "legacy_fit"}};
+                        {"precond_omega", thesis ? "legacy_fit" : "line_sor"}};
         c["z0"] = {0.5, 1.0, 0.25};
     }
 
@@ -204,7 +204,15 @@ std::unique_ptr<problems::Problem> buildProblem(const json& p) {
         require(ro == "always" || ro == "selective", "gmres_reorth: always | selective");
         o.restart.reorth = ro == "always" ? linalg::GmresRestart::Reorth::Always : linalg::GmresRestart::Reorth::Selective;
         const json& po = p.at("precond_omega");
-        o.precondOmega = po.is_string() ? -1.0 : po.get<double>();
+        if (po.is_string()) {
+            const std::string s = po.get<std::string>();
+            require(s == "line_sor" || s == "legacy_fit", "problem.precond_omega: number | line_sor | legacy_fit");
+            o.precondRule = s == "line_sor" ? problems::Laplace2D::Options::PrecondOmega::LineSor
+                                            : problems::Laplace2D::Options::PrecondOmega::LegacyFit;
+        } else {
+            o.precondOmega = po.get<double>();
+            require(o.precondOmega > 0.0 && o.precondOmega < 2.0, "problem.precond_omega must be in (0, 2)");
+        }
         return std::make_unique<problems::Laplace2D>(o);
     }
     throw ConfigError("unknown problem type '" + type + "'");

@@ -128,3 +128,17 @@ TEST_CASE("Laplace: sampling is deterministic and counts nu(M+1)+2 points at mos
     CHECK(a.alphas().size() == 5);
     CHECK(a.alphas().front() > a.alphas().back());  // eq. (2.106) starts at alpha_H
 }
+
+TEST_CASE("Laplace: preconditioner weight is the optimal line-SOR factor", "[problems][laplace]") {
+    for (int M : {32, 64, 128}) {
+        Laplace2D::Options o;
+        o.M = M;
+        const double h = 1.0 / (M + 1), cs = std::cos(M_PI * h), rho = cs / (2.0 - cs);
+        CHECK(Laplace2D(o).precondOmega() == Approx(2.0 / (1.0 + std::sqrt(1.0 - rho * rho))));
+    }
+    Laplace2D::Options o;
+    o.M = 32;
+    CHECK(Laplace2D(o).precondOmega() == Approx(1.7637).margin(1e-4));
+    o.precondRule = Laplace2D::Options::PrecondOmega::LegacyFit;
+    CHECK(Laplace2D(o).precondOmega() == Approx(1.7620).margin(1e-4));
+}
