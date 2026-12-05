@@ -37,12 +37,25 @@ struct OracleResult {
     bool certified = false;   ///< acceptance tests of Alg. 7 passed (H.12 holds if gamma <= zeta/2D)
     bool ok = true;           ///< false: a solver diverged; the gradient is not usable
     OracleStats stats;
+    /// Back to the state of a fresh result, keeping the capacity of `grad`.
+    void reset() {
+        gradNorm = kNaN;
+        certified = false;
+        ok = true;
+        stats = OracleStats{};
+    }
 };
 
 class GradientOracle {
 public:
     virtual ~GradientOracle() = default;
-    virtual OracleResult evaluate(const OracleRequest& req) = 0;
+    /// Fills `out` (its gradient buffer is reused: no allocation per iteration in a run).
+    virtual void evaluateInto(const OracleRequest& req, OracleResult& out) = 0;
+    OracleResult evaluate(const OracleRequest& req) {
+        OracleResult r;
+        evaluateInto(req, r);
+        return r;
+    }
     /// F(z) with the state of the last evaluate() (no new solve).
     virtual double objective(const Vec& z) const = 0;
     virtual std::string name() const = 0;

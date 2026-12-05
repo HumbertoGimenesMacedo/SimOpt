@@ -60,13 +60,14 @@ RunSummary Igdmd::run(const Vec& z0) {
     const bool publish = bus_ != nullptr && !bus_->empty();
 
     Vec z = z0, zOld, gOld, s, sStep(z0.size()), y(z0.size());
+    oracle::OracleResult o;  // reused: its gradient buffer is not reallocated each iteration
     double gPrev = oracle::kNaN, g0 = oracle::kNaN;
     RunSummary sum;
     step_.update(0, z0);
     sum.stepInitial = step_(0);
 
     for (int k = 0;; ++k) {
-        const oracle::OracleResult o = oracle_.evaluate({z, k, gPrev, zeta});
+        oracle_.evaluateInto({z, k, gPrev, zeta}, o);
         const oracle::OracleStats& st = o.stats;
         sum.stateSolves += st.stateSolves;
         sum.adjointSolves += st.adjointSolves;
@@ -129,7 +130,7 @@ RunSummary Igdmd::run(const Vec& z0) {
         dir_->propose({k, z, o.grad, g}, s);
         const double t = step_(k);
 
-        if (publish) {
+        if (publish && bus_->wantsIteration(k)) {
             IterationEvent ev;
             ev.k = k;
             ev.z = &z;

@@ -106,6 +106,7 @@ void writeIterations(const fs::path& file, const std::vector<IterationRow>& rows
 }  // namespace
 
 RunOutput runExperiment(const json& resolved, bool verbose) {
+    clock::calibrate();  // before anything is timed
     const json& out = resolved.at("output");
     instrument::EventBus bus;
     long every = 0;

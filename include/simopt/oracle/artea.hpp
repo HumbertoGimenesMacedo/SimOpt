@@ -21,7 +21,7 @@ struct ArteaParams {
 class ArteaOracle final : public GradientOracle, private ProbeContext {
 public:
     ArteaOracle(const problems::Problem& p, std::unique_ptr<ToleranceController> ctl, ArteaParams prm);
-    OracleResult evaluate(const OracleRequest& req) override;
+    void evaluateInto(const OracleRequest& req, OracleResult& out) override;
     double objective(const Vec& z) const override { return problem_.objective(z, *ws_); }
     std::string name() const override { return "artea"; }
     const problems::Problem& problem() const override { return problem_; }
@@ -47,7 +47,7 @@ private:
 class FixedToleranceOracle final : public GradientOracle {
 public:
     FixedToleranceOracle(const problems::Problem& p, double tauR, double tauPsi, long maxIters = 10'000'000);
-    OracleResult evaluate(const OracleRequest& req) override;
+    void evaluateInto(const OracleRequest& req, OracleResult& out) override;
     double objective(const Vec& z) const override { return problem_.objective(z, *ws_); }
     std::string name() const override { return "fixed_tolerance"; }
     const problems::Problem& problem() const override { return problem_; }

@@ -52,16 +52,26 @@ struct SolveReport {
     bool usable() const { return status != SolveStatus::Diverged; }
 };
 
+/// Monotonic clock for the solver statistics. On x86 with an invariant TSC it reads the time-stamp
+/// counter (~8 ns, against ~26 ns for steady_clock on Windows): a warm-started ODE iteration lasts
+/// ~1 us and takes seven readings. Ticks are converted with a period calibrated once against
+/// steady_clock (calibrateClock(), called before a run is timed; otherwise on first use).
+/// Elsewhere it falls back to steady_clock.
+namespace clock {
+std::uint64_t ticks();
+double secondsPerTick();
+/// Calibrates the tick period now (about 10 ms), so that it does not happen inside a timed region.
+void calibrate();
+}  // namespace clock
+
 class Stopwatch {
 public:
-    Stopwatch() : t0_(std::chrono::steady_clock::now()) {}
-    double seconds() const {
-        return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0_).count();
-    }
-    void reset() { t0_ = std::chrono::steady_clock::now(); }
+    Stopwatch() : t0_(clock::ticks()) {}
+    double seconds() const { return static_cast<double>(clock::ticks() - t0_) * clock::secondsPerTick(); }
+    void reset() { t0_ = clock::ticks(); }
 
 private:
-    std::chrono::steady_clock::time_point t0_;
+    std::uint64_t t0_;
 };
 
 }  // namespace simopt

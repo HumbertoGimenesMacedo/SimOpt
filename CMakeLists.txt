@@ -74,6 +74,7 @@ endif()
 
 # ---- numerical core: no third-party dependency ----
 add_library(simopt_core
+  src/core/clock.cpp
   src/linalg/thomas.cpp
   src/linalg/sor.cpp
   src/problems/second_order_ode.cpp

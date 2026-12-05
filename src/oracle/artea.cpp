@@ -86,13 +86,13 @@ GradientSample ArteaOracle::sample(const Vec& z, const ProbeRequest& r) {
     return s;
 }
 
-OracleResult ArteaOracle::evaluate(const OracleRequest& req) {
+void ArteaOracle::evaluateInto(const OracleRequest& req, OracleResult& out) {
     Stopwatch sw;
     probeStats_ = OracleStats{};
     const ToleranceTargets tg = ctl_->targets(req, *this);
     const double g1 = tg.gamma1, g2 = tg.gamma2;
 
-    OracleResult out;
+    out.reset();
     OracleStats& st = out.stats;
     st.gamma1 = g1;
     st.gamma2 = g2;
@@ -158,7 +158,6 @@ OracleResult ArteaOracle::evaluate(const OracleRequest& req) {
     out.certified = out.ok && stateAccepted && adjointAccepted;
     st.seconds = sw.seconds();
     ctl_->observe(out);
-    return out;
 }
 
 // ---------------------------------------------------------------- fixed tolerance
@@ -168,9 +167,9 @@ FixedToleranceOracle::FixedToleranceOracle(const problems::Problem& p, double ta
     require(tauR > 0 && tauPsi > 0, "fixed tolerance oracle: tolerances must be > 0");
 }
 
-OracleResult FixedToleranceOracle::evaluate(const OracleRequest& req) {
+void FixedToleranceOracle::evaluateInto(const OracleRequest& req, OracleResult& out) {
     Stopwatch sw;
-    OracleResult out;
+    out.reset();
     OracleStats& st = out.stats;
     SolveControl ctl;
     ctl.maxIters = maxIters_;
@@ -195,7 +194,6 @@ OracleResult FixedToleranceOracle::evaluate(const OracleRequest& req) {
     }
     out.certified = out.ok && rs.converged() && ra.converged();
     st.seconds = sw.seconds();
-    return out;
 }
 
 }  // namespace simopt::oracle

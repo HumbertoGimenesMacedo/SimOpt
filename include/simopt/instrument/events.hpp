@@ -54,6 +54,9 @@ struct RunSummary {
 class EventSink {
 public:
     virtual ~EventSink() = default;
+    /// Whether onIteration should be called for iterate k (the publisher skips building the
+    /// event, F(z_k) included, when no sink wants it). The last iterate is always published.
+    virtual bool wantsIteration(int /*k*/) const { return true; }
     virtual void onIteration(const IterationEvent&) {}
     virtual void onFinish(const RunSummary&) {}
 };
@@ -62,6 +65,11 @@ class EventBus {
 public:
     void subscribe(EventSink& s) { sinks_.push_back(&s); }
     bool empty() const { return sinks_.empty(); }
+    bool wantsIteration(int k) const {
+        for (auto* s : sinks_)
+            if (s->wantsIteration(k)) return true;
+        return false;
+    }
     void publish(const IterationEvent& e) const {
         for (auto* s : sinks_) s->onIteration(e);
     }

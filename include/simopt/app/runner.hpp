@@ -31,6 +31,7 @@ public:
     /// against a tight reference gradient (diagnostic: adds solves inside the timed loop).
     explicit IterationRecorder(long every = 0, const problems::Problem* problem = nullptr, long checkEvery = 0)
         : every_(every), problem_(problem), checkEvery_(checkEvery) {}
+    bool wantsIteration(int k) const override { return keep(k); }
     void onIteration(const instrument::IterationEvent& e) override;
     const std::vector<IterationRow>& rows() const { return rows_; }
 
