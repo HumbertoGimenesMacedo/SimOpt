@@ -242,3 +242,23 @@ approximates it (1.7620, 1.8704, 1.9420) and drifts with M. GMRES(6), cold, tol 
 
 In a full GD run (Laplace, M = 64) the adjoint takes 6 % fewer GMRES iterations than with the
 fit. The closed form is the default; the thesis preset keeps the fit.
+
+### E05c — curvature test with inexact gradients
+
+`y = g̃_{k+1} − g̃_k` carries the gradient errors; under H.12 they can change `sᵀy` by at most
+`‖s‖ ζ/(1 − ζ)(‖g̃_k‖ + ‖g̃_{k+1}‖)`. The noise-aware test (update only if `sᵀy` exceeds κ times
+that bound) is never better than the plain one (`sᵀy > √ε_mach ‖s‖‖y‖`, which keeps H positive
+definite), seconds:
+
+| test | ODE 32 | Laplace 32 | ODE 64 | Laplace 64 |
+|---|---|---|---|---|
+| plain | **0.49** | **0.42** | **3.86** | **4.99** |
+| noise-aware κ = 0.5 | 2.14 | 1.10 | 10.1 | 8.96 |
+| noise-aware κ = 1 | 2.25 | 1.01 | 11.2 | 9.79 |
+| noise-aware κ = 2 | 2.18 | 0.93 | 8.98 | 13.1 |
+
+The worst-case bound rejects almost every pair (H stays ≈ I, no H.8 fallbacks left: the method
+degenerates to IGD). The actual error in `y` is much smaller than the bound: consecutive gradients
+come from warm-started solves at nearby points, so their errors are strongly correlated and mostly
+cancel in the difference. Convergence does not depend on the quality of H (H.8 is enforced on
+every direction), only speed does, and the plain test is kept.
