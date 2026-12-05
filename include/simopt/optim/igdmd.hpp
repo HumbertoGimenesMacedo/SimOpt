@@ -11,12 +11,45 @@
 
 namespace simopt::optim {
 
-/// Step sizes: constant (H.13) or diminishing t_k = t0 / (k + b) (Sec. 6.2.2).
+/// Admissible-step constant of H.13: with H.8 (c1', c2') and H.12 (zeta < c1'/c2'), Thm. 6.4 gives
+/// c1 = (c1' - zeta c2') / (1 + zeta)^2 and c2 = c2' / (1 - zeta), and Lemma 6.5 / H.13 require
+/// t_k <= (2 c1 - gamma) / (c2^2 L). Returns 2 c1 / c2^2 (the bound times L, with gamma -> 0).
+double admissibleStepFactor(double c1p, double c2p, double zeta);
+
+/// Step sizes.
+///  Constant     t_k = t                      (H.13 with a user-chosen t)
+///  Diminishing  t_k = t / (k + b)            (Sec. 6.2.2)
+///  Theory       t_k = theta * factor / L_k   (H.13 with the constants of Thm. 6.4): L_0 is the
+///               spectral radius of the Hessian at z_0; with `adapt`, the Hessian is estimated
+///               again at k = first, 4 first, 16 first, ... and L_k is the largest radius seen.
+///               t_k is therefore non-increasing and bounded below, as H.13 requires. (Secant
+///               estimates from inexact gradients are not used: dividing the gradient error by
+///               a shrinking step makes them unstable.)
 struct StepRule {
-    enum class Kind { Constant, Diminishing } kind = Kind::Constant;
+    enum class Kind { Constant, Diminishing, Theory } kind = Kind::Constant;
     double t = 0.1;
     double b = 1.0;
-    double operator()(int k) const { return kind == Kind::Constant ? t : t / (k + b); }
+    // Theory
+    double theta = 0.9, factor = 0.0, lipschitz = 0.0, zeta = 0.0;
+    bool adapt = true;
+    long firstReestimate = 100;
+    std::function<double(const Vec&)> lipschitzAt;  ///< at z_0 (if lipschitz <= 0) and when adapting
+    double lipschitzInitial = 0.0;
+    long lipschitzIncreases = 0, lipschitzEstimates = 0;
+
+    double operator()(int k) const {
+        switch (kind) {
+            case Kind::Constant: return t;
+            case Kind::Diminishing: return t / (k + b);
+            case Kind::Theory: return theta * factor / lipschitz;
+        }
+        return t;
+    }
+    /// called at the start of iteration k; re-estimates L on the geometric schedule
+    void update(int k, const Vec& z);
+
+private:
+    long next_ = 0;
 };
 
 struct StoppingRule {
@@ -33,6 +66,7 @@ public:
           StoppingRule stop, const instrument::EventBus* bus = nullptr);
     instrument::RunSummary run(const Vec& z0);
     const H8Safeguard& direction() const { return *dir_; }
+    const StepRule& step() const { return step_; }
 
 private:
     oracle::GradientOracle& oracle_;

@@ -21,18 +21,24 @@ struct IterationRow {
     int stateSolves, adjointSolves;
     long stateIters, adjointIters;
     double stateResidual, adjointResidual, tauR, tauPsi, gamma1, gamma2;
+    double h12 = oracle::kNaN;  ///< ||g~ - grad F|| / ||grad F|| (diagnostic, optional)
 };
 
 class IterationRecorder final : public instrument::EventSink {
 public:
     /// every = 0: log-spaced (all k < 1000, then ~900 per decade); every = n: each n-th iteration.
-    explicit IterationRecorder(long every = 0) : every_(every) {}
+    /// With a problem and checkEvery = n > 0, every n-th recorded row also gets the H.12 ratio
+    /// against a tight reference gradient (diagnostic: adds solves inside the timed loop).
+    explicit IterationRecorder(long every = 0, const problems::Problem* problem = nullptr, long checkEvery = 0)
+        : every_(every), problem_(problem), checkEvery_(checkEvery) {}
     void onIteration(const instrument::IterationEvent& e) override;
     const std::vector<IterationRow>& rows() const { return rows_; }
 
 private:
     bool keep(int k) const;
     long every_;
+    const problems::Problem* problem_;
+    long checkEvery_;
     std::vector<IterationRow> rows_;
 };
 

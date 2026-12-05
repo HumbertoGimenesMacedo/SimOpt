@@ -7,6 +7,37 @@
 
 namespace simopt::optim {
 
+double admissibleStepFactor(double c1p, double c2p, double zeta) {
+    require(c1p > 0 && c2p >= c1p, "step: need 0 < c1' <= c2'");
+    require(zeta >= 0 && zeta < c1p / c2p, "step: H.12 needs 0 <= zeta < c1'/c2'");
+    const double c1 = (c1p - zeta * c2p) / ((1.0 + zeta) * (1.0 + zeta));
+    const double c2 = c2p / (1.0 - zeta);
+    return 2.0 * c1 / (c2 * c2);
+}
+
+void StepRule::update(int k, const Vec& z) {
+    if (kind != Kind::Theory) return;
+    if (k == 0) {
+        if (!(lipschitz > 0)) {
+            require(static_cast<bool>(lipschitzAt), "igdmd: theory step needs L or a way to estimate it");
+            lipschitz = lipschitzAt(z);
+            ++lipschitzEstimates;
+        }
+        require(lipschitz > 0 && std::isfinite(lipschitz), "igdmd: Lipschitz estimate must be > 0");
+        lipschitzInitial = lipschitz;
+        next_ = firstReestimate;
+        return;
+    }
+    if (!adapt || !lipschitzAt || k != next_) return;
+    next_ *= 4;
+    const double l = lipschitzAt(z);
+    ++lipschitzEstimates;
+    if (std::isfinite(l) && l > lipschitz) {
+        lipschitz = l;
+        ++lipschitzIncreases;
+    }
+}
+
 using instrument::IterationEvent;
 using instrument::RunSummary;
 using instrument::StopReason;
@@ -15,7 +46,9 @@ Igdmd::Igdmd(oracle::GradientOracle& oracle, std::unique_ptr<H8Safeguard> direct
              StoppingRule stop, const instrument::EventBus* bus)
     : oracle_(oracle), dir_(std::move(direction)), step_(step), stop_(stop), bus_(bus) {
     require(dir_ != nullptr, "igdmd: direction rule required");
-    require(step_.t > 0, "igdmd: step size must be > 0");
+    require(step_.kind == StepRule::Kind::Theory || step_.t > 0, "igdmd: step size must be > 0");
+    require(step_.kind != StepRule::Kind::Theory || (step_.theta > 0 && step_.factor > 0),
+            "igdmd: theory step needs theta > 0 and an admissible factor");
     require(stop_.gradTol > 0, "igdmd: gradient tolerance must be > 0");
 }
 
@@ -29,6 +62,8 @@ RunSummary Igdmd::run(const Vec& z0) {
     Vec z = z0, zOld, gOld, s, sStep(z0.size()), y(z0.size());
     double gPrev = oracle::kNaN, g0 = oracle::kNaN;
     RunSummary sum;
+    step_.update(0, z0);
+    sum.stepInitial = step_(0);
 
     for (int k = 0;; ++k) {
         const oracle::OracleResult o = oracle_.evaluate({z, k, gPrev, zeta});
@@ -75,6 +110,9 @@ RunSummary Igdmd::run(const Vec& z0) {
             sum.seconds = sw.seconds();
             sum.cpuSeconds = cpuSeconds() - cpu0;
             sum.fallbacks = dir_->fallbacks();
+            sum.stepFinal = step_(k);
+            sum.lipschitzInitial = step_.lipschitzInitial;
+            sum.lipschitzFinal = step_.lipschitz;
             if (publish) bus_->publish(sum);
             return sum;
         }
@@ -86,6 +124,7 @@ RunSummary Igdmd::run(const Vec& z0) {
                 y[i] = o.grad[i] - gOld[i];
             }
             dir_->observe(sStep, y, {g, gPrev, zeta});
+            step_.update(k, z);
         }
         dir_->propose({k, z, o.grad, g}, s);
         const double t = step_(k);

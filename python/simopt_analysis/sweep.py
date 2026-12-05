@@ -37,7 +37,9 @@ def run_one(exe, base: dict, params: dict, out_dir, repeat: int = 0, timeout=Non
             cmd += ["--set", f"{k}={_fmt(v)}"]
         if quiet:
             cmd.append("--quiet")
-        subprocess.run(cmd, check=True, timeout=timeout, stdout=subprocess.DEVNULL if quiet else None)
+        rc = subprocess.run(cmd, timeout=timeout, stdout=subprocess.DEVNULL if quiet else None).returncode
+        if rc not in (0, 1):  # 1 = ran but did not converge (a result); 2/3 = configuration or runtime error
+            raise RuntimeError(f"simopt failed with exit code {rc}: {' '.join(cmd)}")
     r = load_run(d)
     s = r.summary
     row = {k: (json.dumps(v) if isinstance(v, (dict, list)) else v) for k, v in params.items()}

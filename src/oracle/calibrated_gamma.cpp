@@ -9,6 +9,7 @@ namespace simopt::oracle {
 CalibratedGamma::CalibratedGamma(Options o) : o_(std::move(o)), gap_(o_.firstProbeGap) {
     require(o_.safety > 0 && o_.safety < 1, "calibrated gamma: zeta_safety must be in (0,1)");
     require(o_.dMargin >= 1, "calibrated gamma: d_margin must be >= 1");
+    require(o_.feedbackTarget > 0 && o_.feedbackTarget <= 1, "calibrated gamma: feedback_target must be in (0,1]");
     require(o_.firstProbeGap >= 1 && o_.probeGrowth >= 1, "calibrated gamma: bad probe schedule");
     require(o_.looseFactor > 0 && o_.looseFactor < 1, "calibrated gamma: loose_factor must be in (0,1)");
     require(o_.costSplit == "measured" || o_.costSplit == "equal", "calibrated gamma: cost_split must be measured | equal");
@@ -51,6 +52,7 @@ void CalibratedGamma::runProbe(const OracleRequest& req, ProbeContext& probe) {
     if (!(s0.ok && sR.ok && sStar.ok && sP.ok)) return;
 
     gStar_ = sStar.gradNorm;
+    gStarVec_ = sStar.grad;
     const double eR = norm2(sR.grad - sStar.grad), eP = norm2(sP.grad - sStar.grad);
     if (sR.stateResidual > 0 && std::isfinite(eR)) dR_ = std::max(dR_, eR / sR.stateResidual);
     if (sP.adjointResidual > 0 && std::isfinite(eP)) dPsi_ = std::max(dPsi_, eP / sP.adjointResidual);
@@ -79,16 +81,9 @@ ToleranceTargets CalibratedGamma::targets(const OracleRequest& req, ProbeContext
         runProbe(req, probe);
         nextProbe_ = req.k + static_cast<long>(std::lround(gap_));
         gap_ *= o_.probeGrowth;
-        const double zeta = o_.safety * req.zeta;
-        const double DR = std::max(o_.dMargin * dR_, 1e-300), DP = std::max(o_.dMargin * dPsi_, 1e-300);
-        double n1 = std::clamp(zeta * wR_ / DR, o_.gammaMin, o_.gammaMax);
-        double n2 = std::clamp(zeta * (1.0 - wR_) / DP, o_.gammaMin, o_.gammaMax);
-        if (std::isfinite(g1_)) {  // limited change per probe, to avoid oscillation
-            n1 = std::clamp(n1, g1_ / o_.maxChange, g1_ * o_.maxChange);
-            n2 = std::clamp(n2, g2_ / o_.maxChange, g2_ * o_.maxChange);
-        }
-        g1_ = n1;
-        g2_ = n2;
+        zeta_ = o_.safety * req.zeta;
+        setGammas(true);
+        feedbackPending_ = o_.errorFeedback && !gStarVec_.empty();
     }
     ToleranceTargets t{g1_, g2_, {}, {}};
     if (req.k == 0 && std::isfinite(gStar_)) {  // no g~_{-1}: use the probe's reference gradient
@@ -98,10 +93,36 @@ ToleranceTargets CalibratedGamma::targets(const OracleRequest& req, ProbeContext
     return t;
 }
 
+void CalibratedGamma::setGammas(bool limitChange) {
+    const double DR = std::max(o_.dMargin * scale_ * dR_, 1e-300);
+    const double DP = std::max(o_.dMargin * scale_ * dPsi_, 1e-300);
+    double n1 = std::clamp(zeta_ * wR_ / DR, o_.gammaMin, o_.gammaMax);
+    double n2 = std::clamp(zeta_ * (1.0 - wR_) / DP, o_.gammaMin, o_.gammaMax);
+    if (limitChange && std::isfinite(g1_)) {  // limited change per probe, to avoid oscillation
+        n1 = std::clamp(n1, g1_ / o_.maxChange, g1_ * o_.maxChange);
+        n2 = std::clamp(n2, g2_ / o_.maxChange, g2_ * o_.maxChange);
+    }
+    g1_ = n1;
+    g2_ = n2;
+}
+
+void CalibratedGamma::observe(const OracleResult& r) {
+    if (!feedbackPending_) return;
+    feedbackPending_ = false;
+    if (!r.ok || r.grad.size() != gStarVec_.size()) return;
+    const double bound = o_.dMargin * scale_ * (dR_ * r.stats.stateResidual + dPsi_ * r.stats.adjointResidual);
+    const double err = norm2(r.grad - gStarVec_);
+    if (!(bound > 0) || !std::isfinite(err)) return;
+    const double beta = err / bound / o_.feedbackTarget;
+    const double f = beta > 1.0 ? beta : std::sqrt(beta);
+    scale_ *= std::clamp(f, 1.0 / o_.maxChange, o_.maxChange);
+    setGammas(false);
+}
+
 std::string CalibratedGamma::describe() const {
     std::ostringstream os;
     os << "calibrated(safety=" << o_.safety << ",margin=" << o_.dMargin << ",split=" << o_.costSplit
-       << ",K=" << o_.firstProbeGap << ",r=" << o_.probeGrowth << ")";
+       << ",K=" << o_.firstProbeGap << ",r=" << o_.probeGrowth << ",feedback=" << o_.errorFeedback << ")";
     return os.str();
 }
 

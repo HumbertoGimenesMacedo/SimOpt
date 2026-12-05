@@ -12,6 +12,13 @@
 // Probes (in a separate workspace) at k = 0, K, K*r, K*r^2, ...: a tight reference gradient g*,
 // one with a loose state (D_R = ||g - g*|| / ||R||) and one with a loose adjoint
 // (D_psi = ||g - g*|| / ||r||). D = margin * max over probes.
+//
+// Cold-start probes can underestimate D for the warm-started solves of the run (the error left
+// by a warm start is smooth, where ||A^-1|| is largest). So at every probe iteration the error of
+// the run's own gradient is measured against the probe's reference g*:
+//   beta = ||g~ - g*|| / (D_R R + D_psi r),
+// and the scale of D is corrected towards beta = target: raised at once when beta > target,
+// lowered by sqrt(beta/target) otherwise. gamma is recomputed immediately.
 #pragma once
 
 #include "simopt/oracle/tolerance.hpp"
@@ -29,10 +36,14 @@ public:
         double gammaMin = 1e-10, gammaMax = 1e6;
         double maxChange = 10.0;    ///< max factor of change of gamma per probe (after the first)
         std::string costSplit = "measured";  ///< "measured" | "equal"
+        bool errorFeedback = true;  ///< correct D with the run's own measured gradient error
+        double feedbackTarget = 0.5;  ///< aim at ||error|| = target * bound (bound kept 1/target above)
     };
     explicit CalibratedGamma(Options o);
     ToleranceTargets targets(const OracleRequest& req, ProbeContext& probe) override;
+    void observe(const OracleResult& r) override;
     std::string describe() const override;
+    double scale() const { return scale_; }
 
     double dR() const { return dR_; }
     double dPsi() const { return dPsi_; }
@@ -41,12 +52,15 @@ public:
 
 private:
     void runProbe(const OracleRequest& req, ProbeContext& probe);
+    void setGammas(bool limitChange);
     Options o_;
     double dR_ = 0.0, dPsi_ = 0.0;          ///< max measured ratios (before margin)
     double secPerDecR_ = 0.0, secPerDecPsi_ = 0.0;
     double wR_ = 0.5;
     double g1_ = kNaN, g2_ = kNaN;
-    double gStar_ = kNaN;
+    double gStar_ = kNaN, zeta_ = kNaN, scale_ = 1.0;
+    Vec gStarVec_;
+    bool feedbackPending_ = false;
     int probes_ = 0;
     long nextProbe_ = 0;
     double gap_;

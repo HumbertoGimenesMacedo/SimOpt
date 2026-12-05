@@ -9,6 +9,7 @@
 #include "simopt/optim/direction.hpp"
 #include "simopt/optim/igdmd.hpp"
 #include "simopt/oracle/artea.hpp"
+#include "simopt/oracle/curvature.hpp"
 #include "simopt/problems/second_order_ode.hpp"
 
 using namespace simopt;
@@ -145,4 +146,40 @@ TEST_CASE("IGDM-D with IBFGS converges on the ODE problem", "[optim][integration
     CHECK(r.converged);
     const auto ref = oracle::referenceGradient(p, r.z);
     CHECK(ref.gradNorm < 2e-5);
+}
+
+TEST_CASE("Theory step: admissible factor follows Thm. 6.4 and H.13", "[optim][step]") {
+    // exact gradients, steepest descent: 2 c1 / c2^2 = 2
+    CHECK(admissibleStepFactor(1.0, 1.0, 0.0) == Approx(2.0));
+    // zeta = 0.1, c1' = 0.5, c2' = 1: c1 = 0.4/1.21, c2 = 1/0.9
+    CHECK(admissibleStepFactor(0.5, 1.0, 0.1) == Approx(2.0 * (0.4 / 1.21) * 0.81));
+    CHECK_THROWS(admissibleStepFactor(0.5, 1.0, 0.5));  // zeta must be < c1'/c2'
+    // L is estimated at z0, re-estimated at k = 100, 400, ... and never decreases
+    StepRule r;
+    r.kind = StepRule::Kind::Theory;
+    r.factor = 2.0;
+    double next = 2.0;
+    r.lipschitzAt = [&next](const Vec&) { return next; };
+    r.update(0, {0.0});
+    CHECK(r.lipschitz == 2.0);
+    next = 5.0;
+    r.update(99, {0.0});
+    CHECK(r.lipschitz == 2.0);  // not on the schedule
+    r.update(100, {0.0});
+    CHECK(r.lipschitz == 5.0);
+    next = 1.0;
+    r.update(400, {0.0});
+    CHECK(r.lipschitz == 5.0);  // non-increasing step
+    CHECK(r(400) == Approx(0.9 * 2.0 / 5.0));
+}
+
+TEST_CASE("Curvature estimate: the ODE Hessian at the reference parameters is PSD", "[oracle][step]") {
+    problems::SecondOrderOde::Options po;
+    po.M = 16;
+    problems::SecondOrderOde p(po);
+    const auto c = oracle::estimateCurvature(p, {1, -3, -4, 1, 1, 5, 0, 0});
+    REQUIRE(c.eigenvalues.size() == 8);
+    CHECK(c.lipschitz > 0);
+    for (std::size_t i = 0; i < 8; ++i)  // Hessian of a least-squares objective near its minimum: ~PSD
+        CHECK(c.eigenvalues[i] > -1e-3 * c.lipschitz);
 }

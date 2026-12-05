@@ -17,6 +17,6 @@ if __name__ == "__main__":
     exe = executable()
     for prob, M in (("ode", 32), ("laplace", 32), ("ode", 64), ("laplace", 48)):
         d = out_dir(f"e01_ibfgs_update/{prob}_M{M}")
-        df = sweep.grid(exe, base(prob, "ibfgs", M), AXES, d)
+        df = sweep.grid(exe, base(prob, "ibfgs", M, preset="thesis"), AXES, d)
         cols = list(AXES) + ["stop", "iterations", "seconds", "fallbacks", "ref_grad_norm"]
         print(df[cols].sort_values("seconds").to_string(index=False))

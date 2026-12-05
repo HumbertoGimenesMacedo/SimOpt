@@ -33,6 +33,10 @@ void IterationRecorder::onIteration(const instrument::IterationEvent& e) {
     rows_.push_back({e.k, e.elapsed, e.objective, e.gradNorm, e.step, e.fallback, o.certified,
                      s.stateSolves, s.adjointSolves, s.stateIters, s.adjointIters, s.stateResidual,
                      s.adjointResidual, s.tauR, s.tauPsi, s.gamma1, s.gamma2});
+    if (problem_ && checkEvery_ > 0 && (rows_.size() - 1) % static_cast<std::size_t>(checkEvery_) == 0) {
+        const auto ref = oracle::referenceGradient(*problem_, *e.z);
+        rows_.back().h12 = norm2(o.grad - ref.grad) / ref.gradNorm;
+    }
 }
 
 // ---------------------------------------------------------------------------------- output
@@ -79,19 +83,23 @@ json summaryJson(const instrument::RunSummary& s) {
             {"fallbacks", s.fallbacks},
             {"uncertified", s.uncertified},
             {"probe_gradients", s.probeGradients},
-            {"probe_seconds", s.probeSeconds}};
+            {"probe_seconds", s.probeSeconds},
+            {"step_initial", s.stepInitial},
+            {"step_final", s.stepFinal},
+            {"lipschitz_initial", s.lipschitzInitial},
+            {"lipschitz_final", s.lipschitzFinal}};
 }
 
 void writeIterations(const fs::path& file, const std::vector<IterationRow>& rows) {
     std::ofstream f(file);
     f << "k,elapsed,objective,grad_norm,step,fallback,certified,state_solves,adjoint_solves,"
-         "state_iters,adjoint_iters,state_residual,adjoint_residual,tau_R,tau_psi,gamma1,gamma2\n";
+         "state_iters,adjoint_iters,state_residual,adjoint_residual,tau_R,tau_psi,gamma1,gamma2,h12_ratio\n";
     f << std::setprecision(10);
     for (const auto& r : rows)
         f << r.k << ',' << r.elapsed << ',' << r.objective << ',' << r.gradNorm << ',' << r.step << ','
           << r.fallback << ',' << r.certified << ',' << r.stateSolves << ',' << r.adjointSolves << ','
           << r.stateIters << ',' << r.adjointIters << ',' << r.stateResidual << ',' << r.adjointResidual
-          << ',' << r.tauR << ',' << r.tauPsi << ',' << r.gamma1 << ',' << r.gamma2 << '\n';
+          << ',' << r.tauR << ',' << r.tauPsi << ',' << r.gamma1 << ',' << r.gamma2 << ',' << r.h12 << '\n';
 }
 
 }  // namespace
@@ -101,11 +109,10 @@ RunOutput runExperiment(const json& resolved, bool verbose) {
     instrument::EventBus bus;
     long every = 0;
     if (out.contains("every") && out["every"].is_number()) every = out["every"].get<long>();
-    IterationRecorder rec(every);
     const bool recordIters = out.value("iterations", true);
-    if (recordIters) bus.subscribe(rec);
-
     Experiment e = build(resolved, &bus);
+    IterationRecorder rec(every, e.problem.get(), out.value("check_h12_every", 0L));
+    if (recordIters) bus.subscribe(rec);
     if (verbose)
         std::cerr << "simopt: " << resolved["method"].get<std::string>() << " on " << e.problem->name()
                   << " (M=" << resolved["problem"]["M"] << ", preset " << resolved["preset"].get<std::string>()
@@ -127,7 +134,7 @@ RunOutput runExperiment(const json& resolved, bool verbose) {
         rec_["tolerance_controller"] = a->controller().describe();
         if (auto* cg = dynamic_cast<const oracle::CalibratedGamma*>(&a->controller()))
             rec_["calibration"] = {{"D_R", cg->dR()}, {"D_psi", cg->dPsi()}, {"w_R", cg->weightR()},
-                                   {"probes", cg->probes()}};
+                                   {"probes", cg->probes()}, {"scale", cg->scale()}};
     }
     if (auto* b = dynamic_cast<const optim::Bfgs*>(&e.optimizer->direction().inner()))
         rec_["bfgs"] = {{"updates", b->updates()}, {"skips", b->skips()}, {"resets", b->resets()}};

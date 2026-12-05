@@ -79,6 +79,7 @@ add_library(simopt_core
   src/problems/laplace2d.cpp
   src/oracle/artea.cpp
   src/oracle/calibrated_gamma.cpp
+  src/oracle/curvature.cpp
   src/optim/direction.cpp
   src/optim/igdmd.cpp)
 add_library(SimOpt::core ALIAS simopt_core)

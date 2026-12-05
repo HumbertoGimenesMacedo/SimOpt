@@ -5,6 +5,7 @@
 
 #include "simopt/oracle/artea.hpp"
 #include "simopt/oracle/calibrated_gamma.hpp"
+#include "simopt/oracle/curvature.hpp"
 #include "simopt/problems/laplace2d.hpp"
 #include "simopt/problems/second_order_ode.hpp"
 
@@ -96,14 +97,24 @@ json presetDefaults(const std::string& preset, const std::string& problem, const
                           {"reset_after_fallbacks", 30},
                           {"h8", h8}};
     } else {
+        h8["c1p"] = 1.0;  // s = -g~ satisfies (5.10a)-(5.10b) with c1' = c2' = 1
         c["direction"] = {{"type", "steepest_descent"}, {"h8", h8}};
     }
 
     c["step"] = {{"type", "constant"}, {"t", "auto"}, {"b", 1.0}};
+
+    // ---- recommended: every free constant chosen so that H.8, H.12 and H.13 hold together ----
+    // (values set by the studies in experiments/, see docs/PARAMETERS.md)
+    if (!thesis) {
+        if (method != "gd")
+            c["oracle"]["gamma"] = {{"type", "calibrated"}, {"zeta_safety", 0.5}, {"cost_split", "measured"}};
+        if (method == "ibfgs") c["direction"]["h8"]["c1p"] = 0.5;
+        c["step"] = {{"type", "theory"}, {"theta", 0.9}, {"adapt", true}, {"lipschitz", "hessian"}, {"zeta", "auto"}};
+    }
     c["stop"] = {{"grad_tol", 1e-6}, {"max_iters", 100000000}, {"max_time", 86400.0},
                  {"divergence_factor", 100.0}, {"stop_if_not_certified", false}};
     c["output"] = {{"dir", ""}, {"iterations", true}, {"every", "auto"}, {"fields", true},
-                   {"reference_gradient", true}};
+                   {"reference_gradient", true}, {"check_h12_every", 0}};
     return c;
 }
 
@@ -207,6 +218,8 @@ std::unique_ptr<oracle::ToleranceController> buildGamma(const json& g) {
     if (type == "calibrated") {
         oracle::CalibratedGamma::Options o;
         o.safety = g.value("zeta_safety", o.safety);
+        o.errorFeedback = g.value("error_feedback", o.errorFeedback);
+        o.feedbackTarget = g.value("feedback_target", o.feedbackTarget);
         o.dMargin = g.value("d_margin", o.dMargin);
         o.firstProbeGap = g.value("first_probe_gap", o.firstProbeGap);
         o.probeGrowth = g.value("probe_growth", o.probeGrowth);
@@ -306,16 +319,47 @@ Experiment build(const json& c, const instrument::EventBus* bus) {
     const json& sc = c.at("step");
     optim::StepRule step;
     const std::string stype = get<std::string>(sc, "type");
-    require(stype == "constant" || stype == "diminishing", "step.type: constant | diminishing");
-    step.kind = stype == "constant" ? optim::StepRule::Kind::Constant : optim::StepRule::Kind::Diminishing;
+    require(stype == "constant" || stype == "diminishing" || stype == "theory",
+            "step.type: constant | diminishing | theory");
+    step.kind = stype == "constant"      ? optim::StepRule::Kind::Constant
+                : stype == "diminishing" ? optim::StepRule::Kind::Diminishing
+                                         : optim::StepRule::Kind::Theory;
     step.b = sc.value("b", 1.0);
-    if (sc.at("t").is_string()) {
+    if (step.kind == optim::StepRule::Kind::Theory) {
+        // zeta of H.12 that the oracle guarantees: 0 for (essentially) exact gradients, the
+        // calibrated target for ARTEA with CalibratedGamma; fixed gammas do not determine it.
+        const optim::H8Params h8 = parseH8(dc.at("h8"));
+        double zeta = 0.0;
+        if (sc.contains("zeta") && sc["zeta"].is_number()) {
+            zeta = sc["zeta"].get<double>();
+        } else if (otype == "artea") {
+            const json& g = oc.at("gamma");
+            require(get<std::string>(g, "type") == "calibrated",
+                    "step.type = theory with a fixed or scheduled gamma: give step.zeta (H.12 constant)");
+            zeta = g.value("zeta_safety", oracle::CalibratedGamma::Options{}.safety) * h8.c1p / h8.c2p;
+        }
+        step.zeta = zeta;
+        step.factor = optim::admissibleStepFactor(h8.c1p, h8.c2p, zeta);
+        step.theta = get<double>(sc, "theta");
+        require(step.theta > 0 && step.theta < 1, "step.theta must be in (0, 1) (H.13 needs gamma > 0)");
+        step.adapt = sc.value("adapt", true);
+        const json& L = sc.at("lipschitz");
+        if (L.is_number()) {
+            step.lipschitz = L.get<double>();
+        } else {
+            require(L.get<std::string>() == "hessian", "step.lipschitz: number | hessian");
+            const problems::Problem* prob = e.problem.get();
+            step.lipschitzAt = [prob](const Vec& z) { return oracle::estimateCurvature(*prob, z).lipschitz; };
+        }
+        e.config["step"]["zeta_value"] = zeta;
+        e.config["step"]["factor_value"] = step.factor;
+    } else if (sc.at("t").is_string()) {
         const auto ns = static_cast<double>(e.problem->measurements().target.size());
         step.t = (e.problem->name() == "ode") ? 1.15 / c["problem"]["nP"].get<double>() : 3.5 / (ns - 2.0);
     } else {
         step.t = sc.at("t").get<double>();
     }
-    e.config["step"]["t_value"] = step.t;
+    if (step.kind != optim::StepRule::Kind::Theory) e.config["step"]["t_value"] = step.t;
 
     const json& st = c.at("stop");
     optim::StoppingRule stop;

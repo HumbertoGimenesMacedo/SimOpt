@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <sstream>
 
 namespace simopt::optim {
@@ -154,7 +155,9 @@ void H8Safeguard::propose(const IterState& it, Vec& s) {
     inner_->propose(it, s);
     const double g = it.gradNorm;
     const double g2 = g * g;
-    auto descentOk = [&](const Vec& d) { return -dot(it.grad, d) >= p_.c1p * g2; };
+    // (5.10a) up to rounding: -g~ itself meets it with equality when c1' = 1
+    constexpr double kRound = 64 * std::numeric_limits<double>::epsilon();
+    auto descentOk = [&](const Vec& d) { return -dot(it.grad, d) >= p_.c1p * g2 * (1.0 - kRound); };
 
     double ns = norm2(s);
     bool ok = std::isfinite(ns) && ns > 0.0 && allFinite(s);

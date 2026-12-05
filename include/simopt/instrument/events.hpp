@@ -47,6 +47,8 @@ struct RunSummary {
     long stateSolves = 0, adjointSolves = 0, stateIters = 0, adjointIters = 0;
     long fallbacks = 0, uncertified = 0, probeGradients = 0;
     double stateSeconds = 0.0, adjointSeconds = 0.0, probeSeconds = 0.0;
+    double stepInitial = oracle::kNaN, stepFinal = oracle::kNaN;
+    double lipschitzInitial = 0.0, lipschitzFinal = 0.0;  ///< theory step only
 };
 
 class EventSink {

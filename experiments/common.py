@@ -35,11 +35,25 @@ def out_dir(study: str) -> Path:
     return d
 
 
-def base(problem: str, method: str, M: int, preset: str = "thesis", **extra) -> dict:
+def base(problem: str, method: str, M: int, preset: str = "recommended", max_time: float = 120.0,
+         **extra) -> dict:
+    """Study configuration: the preset plus overrides; runs longer than max_time count as failures."""
     cfg = {"preset": preset, "method": method, "problem": {"type": problem, "M": M},
-           "output": {"fields": False, "every": 0}}
-    cfg.update(extra)
+           "stop": {"max_time": max_time}, "output": {"fields": False, "every": 0}}
+    for k, v in extra.items():
+        if isinstance(v, dict) and isinstance(cfg.get(k), dict):
+            cfg[k].update(v)
+        else:
+            cfg[k] = v
     return cfg
 
 
-__all__ = ["executable", "out_dir", "base", "sweep", "style", "ROOT"]
+def report(df, keys, extra=("stop", "iterations", "seconds", "fallbacks", "ref_grad_norm")):
+    cols = [c for c in list(keys) + list(extra) if c in df.columns]
+    ok = df[df.converged] if "converged" in df else df
+    print(df[cols].sort_values("seconds").to_string(index=False))
+    if len(ok):
+        print("best:", ok.sort_values("seconds").iloc[0][list(keys)].to_dict(), flush=True)
+
+
+__all__ = ["executable", "out_dir", "base", "report", "sweep", "style", "ROOT"]
