@@ -1,127 +1,100 @@
-# SimOpt - Simulation-Based Optimization Framework
+# SimOpt
 
-Welcome to **SimOpt**, a modular C++ framework for simulation-based optimization of engineering problems modeled by differential equations.
+**Inexact first-order methods with general directions for PDE/ODE-constrained optimization.**
 
----
+SimOpt is the reference implementation of the methods defined in the doctoral thesis
+*Métodos inexatos de primeira ordem com direções gerais em otimização restrita por equações
+diferenciais* (TD008/2026, ITA/UNIFESP): the adaptive-tolerance gradient oracle **ARTEA**
+(Ch. 4, Alg. 7) and the inexact descent framework **IGDM-D** (Ch. 6), instantiated as the inexact
+gradient method (IGD) and the inexact BFGS method (IBFGS) of Sec. 7.1, applied to the two
+parameter-estimation problems of Ch. 2.
 
-## 📦 Features
+| Layer | What it contains |
+|---|---|
+| `linalg` | Prefactored Toeplitz Thomas (single, batched, accumulate), SOR in correction form, matrix-free restarted GMRES |
+| `problems` | `SecondOrderOde` (SOR with the relaxation factor of eq. 2.48, state and adjoint) and `Laplace2D` (AF1/ADI with periodic α, nα = 5, for the state; preconditioned restarted GMRES for the adjoint) |
+| `oracle` | `ArteaOracle` (Alg. 7) with pluggable tolerance controllers: fixed γ, scheduled γ, and a calibrated γ that enforces the error condition H.12; `FixedToleranceOracle` for the exact-gradient reference method (GD) |
+| `optim` | `Igdmd` (constant or diminishing steps), direction rules (steepest descent, BFGS with selectable curvature policy and H₀ scaling), and the `H8Safeguard` decorator that enforces (5.10a)–(5.10b) for any inner rule |
+| `app` | JSON configuration with presets, the `simopt` command line, and versioned run directories |
+| `python/simopt_analysis` | Readers, publication figures (vector PDF, colour-blind-safe), parameter sweeps |
 
-- Gradient-based optimization with exact and inexact schemes
-- Modular solver infrastructure for:
-  - 2D Laplace PDEs (via ADI + block Thomas)
-  - 1D second-order ODEs (time marching)
-- Separation of simulation logic (`Simulator`) and optimization logic
-- Inexact primal/adjoint solvers with adaptive tolerances
-- Extensive diagnostic and benchmarking support
-- Python-friendly CSV and JSON outputs for post-analysis
+The kernels allocate nothing inside the iteration loops, assemble the reduced gradient in O(M)
+without Jacobians, and are tested against finite differences, analytical solutions and the
+theoretical invariants (secant equation, positive definiteness, H.8, H.12).
 
----
+## Build
 
-## 🧩 Project Structure
-
-```
-include/         # Header files (interfaces, utilities, status/configuration)
-src/             # Core C++ source files
-test/            # Catch2-based unit tests
-experiments/     # Self-contained numerical experiments
-outputs/         # Results and diagnostics (CSV/JSON/logs)
-docs/            # Design notes (Doxygen HTML is generated, not committed)
-```
-
----
-
-## 🔨 Build System
-
-Uses `make` with intelligent modes:
+Requirements: a C++20 compiler (GCC ≥ 11, Clang ≥ 14, MSVC 19.30), CMake ≥ 3.21, Ninja.
+nlohmann_json and Catch2 v3 are used if installed and fetched otherwise.
 
 ```bash
-make                  # Builds main executable (release/debug based on BUILD_MODE)
-make tests            # Builds and runs all unit tests
-make experiments      # Builds all experiment binaries (from experiments/)
-make run_exp NAME=xyz # Builds and runs experiment_$(NAME)
-make clean            # Removes build/ and bin/ folders
+cmake --preset release            # -O3, LTO; "native" adds -march=native
+cmake --build --preset release
+ctest --preset release            # unit, contract and theory tests
 ```
 
-You can switch between build modes using:
+Presets: `release`, `native`, `debug` (AddressSanitizer + UBSan), `debug-nosan`.
+
+## Run
 
 ```bash
-make BUILD_MODE=release   # Enables optimizations, disables asserts
-make BUILD_MODE=debug     # Default; includes -g, no -DNDEBUG
+# thesis settings (Sec. 7.1), ODE problem, IBFGS, M = 64
+build/release/simopt run configs/thesis/ode_ibfgs.json
+
+# any value can be overridden from the command line
+build/release/simopt run configs/recommended/laplace_igd.json --set problem.M=48 --out runs/lap48
+
+simopt resolve configs/thesis/ode_igd.json     # print the fully resolved configuration
+simopt check-gradient configs/thesis/ode_gd.json  # adjoint vs finite differences
+simopt defaults thesis ode ibfgs                # preset defaults
 ```
 
-You can also pass preprocessor flags like:
+A configuration names a `preset` and overrides what it needs:
+
+```json
+{
+  "preset": "recommended",
+  "method": "ibfgs",
+  "problem": { "type": "laplace", "M": 64 },
+  "output":  { "dir": "runs/laplace_ibfgs_M64" }
+}
+```
+
+* `thesis` reproduces the settings of Sec. 7.1 (γ₁ = 60, γ₂ = 3 for IGD; γ = 10⁻³ / 10⁻¹ for
+  IBFGS; τ = 10⁻⁹ for GD; ε = 10⁻⁶; constant steps inversely proportional to the number of
+  measurements).
+* `recommended` keeps every method unchanged and sets the free parameters (tolerance controller,
+  curvature policy, H₀ scaling, initial guesses, GMRES restart, ...) to the values chosen by the
+  studies in `experiments/` (see `docs/PARAMETERS.md`).
+
+Each run writes a directory with `run.json` (resolved configuration, problem description,
+summary, exact gradient norm at the final point, build information), `iterations.csv`,
+`measurements.csv` and `field_u.csv`.
+
+## Figures
 
 ```bash
-make HISTORY=1            # Enables history logging (adds -DHISTORY)
+pip install -e python
+simopt-analysis summary runs/thesis/*
+simopt-analysis plot runs/thesis/ode_* --out figures/
 ```
 
----
+Figures are vector PDF with embedded TrueType fonts (plus 600 dpi PNG), in a fixed
+colour-blind-safe palette with a redundant marker and line style per series.
 
-## 🧪 Unit Testing
-
-- Tests are written with **Catch2**
-- Organized per component: `test/test_*.cpp`
-- Only one file contains `#define CATCH_CONFIG_MAIN`
-
-To run tests:
-
-```bash
-make tests
-```
-
-You can filter tests using tags:
-
-```bash
-make tests TAG=linear     # Runs only tests with [linear] tag
-```
-
----
-
-## 🧠 Key Classes
-
-| Class              | Responsibility                                   |
-|-------------------|--------------------------------------------------|
-| `Simulator`        | Abstract base for simulation models             |
-| `LaplaceSimulator`| Solves 2D Laplace problems (ADI + Thomas)        |
-| `LinearAlgebra`    | Static solvers like `thomas`, `blockThomas`     |
-| `OptSettings`      | Optimization configuration and consistency checks|
-| `SolverStatus`     | Tracks primal/adjoint solver performance        |
-| `OptStatus`        | Tracks optimizer performance (convergence, time)|
-| `OptimizerBenchmark` | Automates parameter sweeps and profiling     |
-
----
-
-## 🗂️ Output & Logging
-
-Simulation and optimization results are saved under `outputs/`, including:
-
-- Residual histories (`.csv`)
-- Status snapshots (`.json`)
-- Plot metadata (`plot_info.txt`)
-
-Example:
+## Repository layout
 
 ```
-outputs/
-├── experiment_energy/
-│   ├── residuals.csv
-│   ├── solver_status.json
-│   ├── opt_status.json
-│   └── plot_info.txt
+include/simopt/   public headers (core, linalg, problems, oracle, optim, instrument, app)
+src/              implementation
+apps/simopt/      command-line program
+tests/            Catch2 tests
+configs/          thesis and recommended configurations
+experiments/      parameter studies that justify the recommended preset
+python/           simopt_analysis package
+docs/             architecture and parameter notes
+legacy/           pre-2.0 code, kept for the back-to-back validation
 ```
-
----
-
-## 📝 Documentation
-
-To generate developer documentation:
-
-```bash
-doxygen Doxyfile
-xdg-open docs/html/index.html
-```
-
----
 
 ## Citation
 

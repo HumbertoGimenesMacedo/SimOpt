@@ -1,0 +1,6 @@
+{
+  "preset": "recommended",
+  "method": "ibfgs",
+  "problem": { "type": "ode", "M": 64 },
+  "output": { "dir": "runs/recommended/ode_ibfgs_M64" }
+}

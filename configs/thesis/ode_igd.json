@@ -1,0 +1,6 @@
+{
+  "preset": "thesis",
+  "method": "igd",
+  "problem": { "type": "ode", "M": 64 },
+  "output": { "dir": "runs/thesis/ode_igd_M64" }
+}

@@ -1,0 +1,6 @@
+{
+  "preset": "recommended",
+  "method": "gd",
+  "problem": { "type": "laplace", "M": 64 },
+  "output": { "dir": "runs/recommended/laplace_gd_M64" }
+}

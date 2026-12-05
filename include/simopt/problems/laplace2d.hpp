@@ -1,0 +1,82 @@
+// Parameter estimation for the Laplace equation on the unit square (thesis, Sec. 2.2.4, 7.3):
+//
+//   Laplace(u) = 0 in (0,1)^2,  u = f(y; z) = z0 + z1 y + ... + zl y^l on x = 1,  u = 0 elsewhere,
+//   F(z) = sum_{i in I} (u_i(z) - u*_i)^2,
+//
+// with I chosen by Latin hypercube sampling of M+1 cells mapped to nu vertices each (2.2.4.3),
+// plus the two corners of the x = 1 edge (ns = nu (M+1) + 2 at most).
+//
+// State: AF1 (Alg. 2) with the periodic parameters of eq. (2.106) and Thomas (Alg. 3).
+// Adjoint: restarted GMRES, left-preconditioned by a block-SOR sweep, matrix-free.
+#pragma once
+
+#include <cstdint>
+
+#include "simopt/linalg/gmres.hpp"
+#include "simopt/linalg/thomas.hpp"
+#include "simopt/problems/problem.hpp"
+
+namespace simopt::problems {
+
+class Laplace2D final : public Problem {
+public:
+    enum class AlphaRange {
+        Thesis,  ///< eq. (2.106) on [mu_1, mu_M] (Obs. 2.15)
+        Legacy   ///< original code: [1, 4/h^2]
+    };
+    struct Options {
+        int M = 64;
+        int degree = 2;                       ///< polynomial degree l (design dimension l+1)
+        Vec zRef = {0.0, 1.0, -1.0};          ///< generates u* (Sec. 7.3.1)
+        int nu = 4;                           ///< vertices per LHS sample (1..4)
+        std::uint64_t seed = 1;               ///< LHS seed (portable)
+        int nAlpha = 5;                       ///< length of the periodic AF1 sequence (Sec. 7.3.1)
+        AlphaRange alphaRange = AlphaRange::Thesis;
+        long maxStateIters = 1'000'000;
+        int stagnationWindow = 10;            ///< AF1 stops if no 1e-4 relative drop in this many sweeps
+        InitialGuess stateGuess = InitialGuess::Previous;
+        InitialGuess adjointGuess = InitialGuess::Previous;
+        linalg::GmresRestart restart{};       ///< restart rule of the adjoint GMRES
+        double precondOmega = -1.0;           ///< block-SOR weight; < 0: fit of the original code
+    };
+
+    explicit Laplace2D(Options opt);
+
+    std::string name() const override { return "laplace"; }
+    std::size_t designDim() const override { return static_cast<std::size_t>(opt_.degree + 1); }
+    std::size_t stateDim() const override { return static_cast<std::size_t>(P_) * P_; }
+    std::unique_ptr<Workspace> makeWorkspace() const override;
+
+    SolveReport solveState(const Vec& z, const SolveControl& ctl, Workspace& ws) const override;
+    SolveReport solveAdjoint(const Vec& z, const SolveControl& ctl, Workspace& ws) const override;
+    void reducedGradient(const Vec& z, const Workspace& ws, Vec& grad) const override;
+    double objective(const Vec& z, const Workspace& ws) const override;
+    void resetWarmStart(Workspace& ws, Equation eq) const override;
+    using Problem::resetWarmStart;
+
+    Field stateField(const Workspace& ws) const override;
+    Measurements measurements() const override;
+    std::vector<std::pair<std::string, std::string>> describe() const override;
+
+    /// Series solution of (2.49) for boundary data f(y; z) (Fourier sine coefficients in closed form).
+    static double analyticalSolution(const Vec& z, double x, double y);
+    const Options& options() const { return opt_; }
+    const Vec& alphas() const { return alpha_; }
+    int measuredCount() const { return static_cast<int>(I_.size()); }
+    double precondOmega() const { return omegaP_; }
+
+private:
+    void buildSamples();
+
+    Options opt_;
+    int M_, P_;
+    double h_, invH2_;
+    Vec alpha_;
+    std::vector<linalg::ToeplitzThomas> adi_;  ///< one pre-factored line solver per alpha
+    linalg::ToeplitzThomas precondLine_;       ///< T_M(1, -4, 1) for the block-SOR preconditioner
+    double omegaP_;
+    std::vector<int> I_;  ///< measured linear indices col*P + row (column = x index), sorted unique
+    Vec uStar_;
+};
+
+}  // namespace simopt::problems

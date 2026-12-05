@@ -1,0 +1,6 @@
+{
+  "preset": "recommended",
+  "method": "gd",
+  "problem": { "type": "ode", "M": 64 },
+  "output": { "dir": "runs/recommended/ode_gd_M64" }
+}

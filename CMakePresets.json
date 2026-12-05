@@ -1,0 +1,43 @@
+{
+  "version": 3,
+  "configurePresets": [
+    {
+      "name": "release",
+      "displayName": "Release (-O3, LTO)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/release",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "SIMOPT_LTO": "ON" }
+    },
+    {
+      "name": "native",
+      "displayName": "Release tuned for this machine (-march=native); local runs only",
+      "inherits": "release",
+      "binaryDir": "${sourceDir}/build/native",
+      "cacheVariables": { "SIMOPT_NATIVE": "ON" }
+    },
+    {
+      "name": "debug",
+      "displayName": "Debug with sanitizers",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/debug",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "SIMOPT_LTO": "OFF", "SIMOPT_SANITIZE": "ON" }
+    },
+    {
+      "name": "debug-nosan",
+      "displayName": "Debug without sanitizers (Windows/MinGW)",
+      "inherits": "debug",
+      "binaryDir": "${sourceDir}/build/debug-nosan",
+      "cacheVariables": { "SIMOPT_SANITIZE": "OFF" }
+    }
+  ],
+  "buildPresets": [
+    { "name": "release", "configurePreset": "release" },
+    { "name": "native", "configurePreset": "native" },
+    { "name": "debug", "configurePreset": "debug" },
+    { "name": "debug-nosan", "configurePreset": "debug-nosan" }
+  ],
+  "testPresets": [
+    { "name": "release", "configurePreset": "release", "output": { "outputOnFailure": true } },
+    { "name": "debug", "configurePreset": "debug", "output": { "outputOnFailure": true } }
+  ]
+}

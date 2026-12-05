@@ -1,0 +1,6 @@
+{
+  "preset": "thesis",
+  "method": "ibfgs",
+  "problem": { "type": "laplace", "M": 64 },
+  "output": { "dir": "runs/thesis/laplace_ibfgs_M64" }
+}

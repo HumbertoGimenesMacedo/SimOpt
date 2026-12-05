@@ -1,0 +1,6 @@
+{
+  "preset": "recommended",
+  "method": "ibfgs",
+  "problem": { "type": "laplace", "M": 64 },
+  "output": { "dir": "runs/recommended/laplace_ibfgs_M64" }
+}

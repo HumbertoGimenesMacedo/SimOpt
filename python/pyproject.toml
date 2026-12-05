@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "simopt-analysis"
+version = "2.0.0"
+description = "Post-processing and publication figures for SimOpt run directories"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+dependencies = ["numpy>=1.22", "pandas>=1.4", "matplotlib>=3.6"]
+
+[project.scripts]
+simopt-analysis = "simopt_analysis.__main__:main"
+
+[tool.setuptools]
+packages = ["simopt_analysis"]

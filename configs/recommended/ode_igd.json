@@ -1,0 +1,6 @@
+{
+  "preset": "recommended",
+  "method": "igd",
+  "problem": { "type": "ode", "M": 64 },
+  "output": { "dir": "runs/recommended/ode_igd_M64" }
+}

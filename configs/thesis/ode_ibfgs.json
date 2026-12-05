@@ -1,0 +1,6 @@
+{
+  "preset": "thesis",
+  "method": "ibfgs",
+  "problem": { "type": "ode", "M": 64 },
+  "output": { "dir": "runs/thesis/ode_ibfgs_M64" }
+}

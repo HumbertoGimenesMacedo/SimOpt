@@ -1,0 +1,6 @@
+{
+  "preset": "thesis",
+  "method": "igd",
+  "problem": { "type": "laplace", "M": 64 },
+  "output": { "dir": "runs/thesis/laplace_igd_M64" }
+}
