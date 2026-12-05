@@ -48,6 +48,21 @@ def base(problem: str, method: str, M: int, preset: str = "recommended", max_tim
     return cfg
 
 
+def calibrated(cfg: dict) -> dict:
+    """The `recommended` preset as it was for E02-E08 (calibrated gamma; IBFGS c1' = 0.4), so those
+    studies reproduce what docs/PARAMETERS.md reports. Since E09 the preset uses certified gamma."""
+    meth = cfg["method"]
+    if meth == "igd":
+        g = {"type": "calibrated", "zeta_safety": 0.03, "first_probe_gap": 1, "cost_split": "measured"}
+    elif meth == "ibfgs":
+        g = {"type": "calibrated", "zeta_safety": 0.05, "cost_split": "measured"}
+        cfg.setdefault("direction", {}).setdefault("h8", {}).setdefault("c1p", 0.4)
+    else:
+        return cfg
+    cfg.setdefault("oracle", {})["gamma"] = g
+    return cfg
+
+
 def report(df, keys, extra=("stop", "iterations", "seconds", "fallbacks", "ref_grad_norm")):
     cols = [c for c in list(keys) + list(extra) if c in df.columns]
     ok = df[df.converged] if "converged" in df else df
@@ -56,4 +71,4 @@ def report(df, keys, extra=("stop", "iterations", "seconds", "fallbacks", "ref_g
         print("best:", ok.sort_values("seconds").iloc[0][list(keys)].to_dict(), flush=True)
 
 
-__all__ = ["executable", "out_dir", "base", "report", "sweep", "style", "ROOT"]
+__all__ = ["executable", "out_dir", "base", "calibrated", "report", "sweep", "style", "ROOT"]

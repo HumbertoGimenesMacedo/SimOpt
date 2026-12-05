@@ -35,7 +35,7 @@ def run(exe, study, cases, axes, check=False):
     out = []
     for prob, meth, M in cases:
         d = out_dir(f"e08_remaining/{study}/{prob}_{meth}_M{M}")
-        cfg = base(prob, meth, M, max_time=300)
+        cfg = calibrated(base(prob, meth, M, max_time=300))
         for combo in itertools.product(*axes.values()):
             params = dict(zip(axes.keys(), combo))
             row = sweep.run_one(exe, cfg, params, d)

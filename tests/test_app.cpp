@@ -39,3 +39,49 @@ TEST_CASE("A small run converges end to end", "[app][integration]") {
     CHECK(out.summary.converged);
     CHECK(out.record["reference"]["grad_norm"].get<double>() < 3e-5);
 }
+
+TEST_CASE("Unknown configuration keys are rejected with a suggestion", "[app]") {
+    auto msg = [](const json& user) {
+        try {
+            resolve(user);
+        } catch (const ConfigError& e) {
+            return std::string(e.what());
+        }
+        return std::string();
+    };
+    const json base = {{"method", "igd"}, {"problem", {{"type", "ode"}, {"M", 16}}}};
+    json typo = base;
+    typo["oracle"] = {{"gama", {{"type", "fixed"}}}};
+    CHECK(msg(typo).find("oracle.gama") != std::string::npos);
+    CHECK(msg(typo).find("did you mean 'oracle.gamma'") != std::string::npos);
+    json top = base;
+    top["stpo"] = json::object();
+    CHECK(msg(top).find("'stop'") != std::string::npos);
+    json lap = {{"problem", {{"type", "ode"}, {"gmres_restart", 4}}}};  // a Laplace key on the ODE
+    CHECK(msg(lap).find("problem.gmres_restart") != std::string::npos);
+    json cert = base;  // keys are checked against the gamma type actually selected
+    cert["oracle"] = {{"gamma", {{"type", "certified"}, {"feedback_target", 0.5}}}};
+    CHECK(msg(cert).find("oracle.gamma.feedback_target") != std::string::npos);
+    cert["oracle"]["gamma"].erase("feedback_target");
+    cert["oracle"]["gamma"]["zeta_safety"] = 0.2;
+    CHECK(msg(cert).empty());
+}
+
+TEST_CASE("Every preset passes the key check, and a run's own config can be re-run", "[app]") {
+    for (const char* preset : {"thesis", "recommended"})
+        for (const char* prob : {"ode", "laplace"})
+            for (const char* meth : {"gd", "igd", "ibfgs"}) {
+                const json d = presetDefaults(preset, prob, meth);
+                CHECK_NOTHROW(checkKnownKeys(d, d));
+                json c = resolve({{"preset", preset}, {"method", meth}, {"problem", {{"type", prob}, {"M", 16}}}});
+                const auto e = build(c, nullptr);
+                CHECK_NOTHROW(resolve(e.config));  // includes the *_value keys build() writes back
+            }
+}
+
+TEST_CASE("Changing the gamma type replaces the preset's gamma block", "[app]") {
+    const json c = resolve({{"preset", "thesis"}, {"method", "igd"}, {"problem", {{"type", "ode"}}},
+                            {"oracle", {{"gamma", {{"type", "certified"}}}}}});
+    CHECK(c["oracle"]["gamma"]["type"] == "certified");
+    CHECK_FALSE(c["oracle"]["gamma"].contains("gamma1"));
+}

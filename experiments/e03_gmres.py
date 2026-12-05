@@ -3,7 +3,7 @@ of the block-SOR preconditioner. Method (preconditioned restarted GMRES) unchang
 
 Run on IBFGS (thesis gamma) and GD (tau = 1e-9) at M = 32 and 64; metric: adjoint seconds and total
 wall time."""
-from common import base, executable, out_dir, sweep
+from common import calibrated, base, executable, out_dir, sweep
 
 AXES = {
     "problem.gmres_restart": [2, 3, 4, 6, 8, 12, 16, "legacy_adaptive"],
@@ -16,7 +16,7 @@ if __name__ == "__main__":
                           ("gd", 64, {"problem.gmres_restart": [3, 4, 6], "problem.precond_omega": ["legacy_fit"]})):
         d = out_dir(f"e03_gmres/laplace_{meth}_M{M}")
         extra = {"problem": {"type": "laplace", "M": M, "adjoint_guess": "previous"}}
-        cfg = base("laplace", meth, M)
+        cfg = calibrated(base("laplace", meth, M))
         cfg.update(extra)
         df = sweep.grid(exe, cfg, axes, d)
         df["adjoint_s"] = [__import__("json").load(open(p + "/run.json"))["summary"]["adjoint_seconds"] for p in df.path]

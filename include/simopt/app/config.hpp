@@ -22,6 +22,10 @@ using json = nlohmann::json;
 /// problem: "ode" | "laplace"; method: "gd" | "igd" | "ibfgs".
 json presetDefaults(const std::string& preset, const std::string& problem, const std::string& method);
 
+/// Throws ConfigError for any key of the user document the builder does not read (with the
+/// closest valid key as a suggestion). `defaults` supplies the types the user left out.
+void checkKnownKeys(const json& user, const json& defaults);
+
 /// user document (+ overrides "a.b.c=value") -> fully resolved configuration.
 json resolve(const json& user, const std::vector<std::string>& overrides = {});
 
