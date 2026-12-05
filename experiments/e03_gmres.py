@@ -12,12 +12,13 @@ AXES = {
 
 if __name__ == "__main__":
     exe = executable()
-    for meth, M in (("gd", 32), ("ibfgs", 64), ("gd", 64)):
+    for meth, M, axes in (("gd", 32, AXES), ("ibfgs", 64, AXES),
+                          ("gd", 64, {"problem.gmres_restart": [3, 4, 6], "problem.precond_omega": ["legacy_fit"]})):
         d = out_dir(f"e03_gmres/laplace_{meth}_M{M}")
         extra = {"problem": {"type": "laplace", "M": M, "adjoint_guess": "previous"}}
         cfg = base("laplace", meth, M)
         cfg.update(extra)
-        df = sweep.grid(exe, cfg, AXES, d)
+        df = sweep.grid(exe, cfg, axes, d)
         df["adjoint_s"] = [__import__("json").load(open(p + "/run.json"))["summary"]["adjoint_seconds"] for p in df.path]
-        print(df[list(AXES) + ["iterations", "seconds", "adjoint_s", "adjoint_iters"]]
+        print(df[list(axes) + ["iterations", "seconds", "adjoint_s", "adjoint_iters"]]
               .sort_values("adjoint_s").head(15).to_string(index=False))

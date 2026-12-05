@@ -65,6 +65,7 @@ json presetDefaults(const std::string& preset, const std::string& problem, const
                         {"adjoint_guess", thesis ? "zero" : "previous"},
                         {"gmres_restart", thesis ? json("legacy_adaptive") : json(4)},
                         {"gmres_max_restarts", 500},
+                        {"gmres_reorth", "always"},
                         {"precond_omega", "legacy_fit"}};
         c["z0"] = {0.5, 1.0, 0.25};
     }
@@ -190,9 +191,12 @@ std::unique_ptr<problems::Problem> buildProblem(const json& p) {
         } else {
             o.restart.kind = linalg::GmresRestart::Kind::Fixed;
             o.restart.m = rs.get<int>();
-            require(o.restart.m >= 1, "gmres_restart must be >= 1");
+            require(o.restart.m >= 1 && o.restart.m <= linalg::kMaxRestart, "gmres_restart must be in [1, 64]");
         }
         o.restart.maxRestarts = get<int>(p, "gmres_max_restarts");
+        const std::string ro = p.value("gmres_reorth", std::string("always"));
+        require(ro == "always" || ro == "selective", "gmres_reorth: always | selective");
+        o.restart.reorth = ro == "always" ? linalg::GmresRestart::Reorth::Always : linalg::GmresRestart::Reorth::Selective;
         const json& po = p.at("precond_omega");
         o.precondOmega = po.is_string() ? -1.0 : po.get<double>();
         return std::make_unique<problems::Laplace2D>(o);

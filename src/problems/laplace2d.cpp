@@ -139,19 +139,45 @@ SolveReport Laplace2D::solveState(const Vec& z, const SolveControl& ctl, Workspa
         const linalg::ToeplitzThomas& line = adi_[ia];
         // ---- pass 1: residual L = Laplace_h(U) (scaled by 1/h^2, as Alg. 2), its norm, and the
         //      column sweep (2.111) T f_k = alpha L_k solved while the column is in cache ----
-        double s = 0.0;
-        for (int c = 1; c <= M_; ++c) {
+        // columns in groups of four: residual (four partial sums, so the stencil is not serialized
+        // by one accumulator), then the four column solves interleaved while still in cache
+        double s0 = 0.0, s1 = 0.0, s2 = 0.0, s3 = 0.0;
+        auto residualColumn = [&](int c) {
             const double* Uc = U + c * P_;
             const double* Ul = Uc - P_;
             const double* Ur = Uc + P_;
             double* Fc = F + c * P_;
-            for (int r = 1; r <= M_; ++r) {
+            int r = 1;
+            for (; r + 3 <= M_; r += 4) {
+                const double L0 = (Uc[r + 1] + Uc[r - 1] + Ur[r] + Ul[r] - 4.0 * Uc[r]) * invH2_;
+                const double L1 = (Uc[r + 2] + Uc[r] + Ur[r + 1] + Ul[r + 1] - 4.0 * Uc[r + 1]) * invH2_;
+                const double L2 = (Uc[r + 3] + Uc[r + 1] + Ur[r + 2] + Ul[r + 2] - 4.0 * Uc[r + 2]) * invH2_;
+                const double L3 = (Uc[r + 4] + Uc[r + 2] + Ur[r + 3] + Ul[r + 3] - 4.0 * Uc[r + 3]) * invH2_;
+                s0 += L0 * L0;
+                s1 += L1 * L1;
+                s2 += L2 * L2;
+                s3 += L3 * L3;
+                Fc[r] = alpha * L0;
+                Fc[r + 1] = alpha * L1;
+                Fc[r + 2] = alpha * L2;
+                Fc[r + 3] = alpha * L3;
+            }
+            for (; r <= M_; ++r) {
                 const double L = (Uc[r + 1] + Uc[r - 1] + Ur[r] + Ul[r] - 4.0 * Uc[r]) * invH2_;
-                s += L * L;
+                s0 += L * L;
                 Fc[r] = alpha * L;
             }
-            line.solve(Fc + 1);
+        };
+        int c = 1;
+        for (; c + 3 <= M_; c += 4) {
+            for (int q = 0; q < 4; ++q) residualColumn(c + q);
+            line.solve4(F + c * P_ + 1, P_);
         }
+        for (; c <= M_; ++c) {
+            residualColumn(c);
+            line.solve(F + c * P_ + 1);
+        }
+        const double s = (s0 + s1) + (s2 + s3);
         const double res = std::sqrt(s);
         if (n == 0) rep.initialResidual = res;
         rep.residual = res;

@@ -35,6 +35,11 @@ ctest --preset release            # unit, contract and theory tests
 
 Presets: `release`, `native`, `debug` (AddressSanitizer + UBSan), `debug-nosan`.
 
+`simopt_bench` (option `SIMOPT_BUILD_BENCH`, on by default) times cold solves of every solver and
+reports the cost per iteration and unknown. On an i5-11400H (release, GCC 16): SOR ≈ 3 ns, AF1 ≈
+3–3.7 ns and preconditioned GMRES ≈ 10–12 ns per iteration per unknown (GMRES does one stencil
+product, one block-SOR sweep and CGS2 per iteration).
+
 ## Run
 
 ```bash

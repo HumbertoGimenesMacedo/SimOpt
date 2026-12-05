@@ -1,7 +1,14 @@
 // Restarted GMRES with left preconditioning (Saad & Schultz, 1986), as used for the adjoint
 // equation of the Laplace problem (thesis, Sec. 7.3.1).
 //
-// - Arnoldi with modified Gram-Schmidt plus one re-orthogonalization pass (as the original code).
+// - Arnoldi with classical Gram-Schmidt applied twice (CGS2; Giraud, Langou & Rozloznik, 2005:
+//   orthogonal to working precision, like MGS2, "twice is enough"). Classical GS lets each pass
+//   compute all projections first and then subtract them in ONE sweep over the vector, fused with
+//   the norm of the result, instead of k+1 dependent dot/axpy sweeps. The second pass is done
+//   always or only when the first cancelled more than 1 - 1/sqrt(2) of the norm (Daniel-Gragg-
+//   Kaufman-Stewart criterion). Same Krylov solution in exact arithmetic either way.
+// - Reductions use four independent partial sums: a single accumulator serializes the loop on
+//   the floating-point add latency (~4 cycles per element) and prevents vectorization.
 // - Least-squares problem solved by Givens rotations (same minimizer as a QR solve).
 // - Stopping test on the TRUE, unpreconditioned residual ||b - A x||_2, evaluated at the end of
 //   each restart cycle, so the tolerance means the same thing as for every other solver.
@@ -11,11 +18,14 @@
 
 #include <algorithm>
 #include <cmath>
+#include <stdexcept>
 #include <vector>
 
 #include "simopt/core/solve.hpp"
 
 namespace simopt::linalg {
+
+inline constexpr int kMaxRestart = 64;
 
 /// Restart length rule.
 struct GmresRestart {
@@ -24,6 +34,7 @@ struct GmresRestart {
     int m = 4;              ///< Fixed: restart length
     int maxRestarts = 500;  ///< cap on restart cycles per solve
     int gridM = 0;          ///< LegacyAdaptive: interior points per direction (selects the rule)
+    enum class Reorth { Always, Selective } reorth = Reorth::Always;
 };
 
 struct GmresWorkspace {
@@ -45,10 +56,42 @@ struct GmresWorkspace {
 };
 
 namespace detail {
-inline double dotn(const double* a, const double* b, int n) {
-    double s = 0.0;
-    for (int i = 0; i < n; ++i) s += a[i] * b[i];
-    return s;
+inline double dotn(const double* __restrict a, const double* __restrict b, int n) {
+    double s0 = 0.0, s1 = 0.0, s2 = 0.0, s3 = 0.0;
+    int i = 0;
+    for (; i + 3 < n; i += 4) {
+        s0 += a[i] * b[i];
+        s1 += a[i + 1] * b[i + 1];
+        s2 += a[i + 2] * b[i + 2];
+        s3 += a[i + 3] * b[i + 3];
+    }
+    for (; i < n; ++i) s0 += a[i] * b[i];
+    return (s0 + s1) + (s2 + s3);
+}
+
+/// w -= sum_j h[j] V_j (j = 0..cnt-1, V_j = V + j*n), returning ||w||^2 of the result.
+/// One sweep over w regardless of cnt; the V_j stay in L1/L2 for the grid sizes used.
+inline double subtractProjections(double* __restrict w, const double* __restrict V, const double* h,
+                                  int cnt, int n) {
+    double s0 = 0.0, s1 = 0.0, s2 = 0.0, s3 = 0.0;
+    constexpr int kBlock = 256;  // keep the block of w in registers/L1 across the cnt vectors
+    for (int i0 = 0; i0 < n; i0 += kBlock) {
+        const int i1 = std::min(n, i0 + kBlock);
+        for (int j = 0; j < cnt; ++j) {
+            const double hj = h[j];
+            const double* vj = V + static_cast<std::size_t>(j) * n;
+            for (int i = i0; i < i1; ++i) w[i] -= hj * vj[i];
+        }
+        int i = i0;
+        for (; i + 3 < i1; i += 4) {
+            s0 += w[i] * w[i];
+            s1 += w[i + 1] * w[i + 1];
+            s2 += w[i + 2] * w[i + 2];
+            s3 += w[i + 3] * w[i + 3];
+        }
+        for (; i < i1; ++i) s0 += w[i] * w[i];
+    }
+    return (s0 + s1) + (s2 + s3);
 }
 
 /// Restart length of the original implementation (kept for the `thesis` preset).
@@ -76,6 +119,7 @@ SolveReport gmres(ApplyA&& A, ApplyP&& P, const double* b, double* x, int n,
     Stopwatch sw;
     SolveReport rep;
     const int mCap = rule.kind == GmresRestart::Kind::Fixed ? rule.m : 5;
+    if (mCap < 1 || mCap > kMaxRestart) throw std::invalid_argument("gmres: restart length must be in [1, 64]");
     ws.ensure(n, mCap);
     int m = rule.kind == GmresRestart::Kind::Fixed ? rule.m
                                                    : detail::legacyInitialM(rule.gridM, ctl.tol);
@@ -84,12 +128,8 @@ SolveReport gmres(ApplyA&& A, ApplyP&& P, const double* b, double* x, int n,
 
     auto trueResidual = [&]() {
         A(x, r);
-        double s = 0.0;
-        for (int i = 0; i < n; ++i) {
-            r[i] = b[i] - r[i];
-            s += r[i] * r[i];
-        }
-        return std::sqrt(s);
+        for (int i = 0; i < n; ++i) r[i] = b[i] - r[i];
+        return std::sqrt(detail::dotn(r, r, n));
     };
 
     double res = trueResidual();
@@ -113,7 +153,8 @@ SolveReport gmres(ApplyA&& A, ApplyP&& P, const double* b, double* x, int n,
         P(r, v0);
         const double beta = std::sqrt(detail::dotn(v0, v0, n));
         if (!(beta > 0.0)) break;
-        for (int i = 0; i < n; ++i) v0[i] /= beta;
+        const double invBeta = 1.0 / beta;
+        for (int i = 0; i < n; ++i) v0[i] *= invBeta;
         std::fill(ws.g.begin(), ws.g.end(), 0.0);
         ws.g[0] = beta;
 
@@ -125,19 +166,23 @@ SolveReport gmres(ApplyA&& A, ApplyP&& P, const double* b, double* x, int n,
             P(w, vk1);
             ++matvecs;
             double* hk = ws.H.data() + static_cast<std::size_t>(k) * (mCap + 1);  // column k
-            for (int j = 0; j <= k; ++j) hk[j] = 0.0;
-            for (int pass = 0; pass < 2; ++pass) {  // MGS + re-orthogonalization
-                for (int j = 0; j <= k; ++j) {
-                    const double* vj = ws.V.data() + static_cast<std::size_t>(j) * n;
-                    const double h = detail::dotn(vj, vk1, n);
-                    hk[j] += h;
-                    for (int i = 0; i < n; ++i) vk1[i] -= h * vj[i];
-                }
+            const bool selective = rule.reorth == GmresRestart::Reorth::Selective;
+            const double norm0 = selective ? std::sqrt(detail::dotn(vk1, vk1, n)) : 0.0;
+            double proj[kMaxRestart + 1];
+            double hn = 0.0;
+            for (int pass = 0; pass < 2; ++pass) {  // CGS (+ re-orthogonalization)
+                for (int j = 0; j <= k; ++j)
+                    proj[j] = detail::dotn(ws.V.data() + static_cast<std::size_t>(j) * n, vk1, n);
+                const double h2 = detail::subtractProjections(vk1, ws.V.data(), proj, k + 1, n);
+                for (int j = 0; j <= k; ++j) hk[j] = pass == 0 ? proj[j] : hk[j] + proj[j];
+                hn = std::sqrt(h2);
+                if (selective && hn > 0.70710678118654752 * norm0) break;
             }
-            const double hn = std::sqrt(detail::dotn(vk1, vk1, n));
             hk[k + 1] = hn;
-            if (hn > 1e-14 * beta)
-                for (int i = 0; i < n; ++i) vk1[i] /= hn;
+            if (hn > 1e-14 * beta) {
+                const double invHn = 1.0 / hn;
+                for (int i = 0; i < n; ++i) vk1[i] *= invHn;
+            }
             // apply previous rotations, then build the new one
             for (int j = 0; j < k; ++j) {
                 const double t = ws.cs[j] * hk[j] + ws.sn[j] * hk[j + 1];

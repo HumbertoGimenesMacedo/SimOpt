@@ -1,6 +1,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <vector>
 
@@ -104,4 +105,44 @@ TEST_CASE("Restarted GMRES solves a nonsymmetric system to the true-residual tol
     for (int i = 0; i < n; ++i) s += (b[i] - r[i]) * (b[i] - r[i]);
     CHECK(std::sqrt(s) <= 1e-10);
     CHECK(std::sqrt(s) == Approx(rep.residual).epsilon(1e-6));
+}
+
+TEST_CASE("Interleaved four-column Thomas equals single solves bitwise", "[linalg]") {
+    const int n = 23, ld = 26;
+    linalg::ToeplitzThomas T(n, -1.0, 4.0, -1.0);
+    std::vector<double> X(static_cast<std::size_t>(4) * ld);
+    for (std::size_t i = 0; i < X.size(); ++i) X[i] = std::sin(0.31 * i) + 0.02 * i;
+    auto Y = X;
+    T.solve4(X.data(), ld);
+    for (int q = 0; q < 4; ++q) T.solve(Y.data() + q * ld);
+    CHECK(X == Y);
+}
+
+TEST_CASE("GMRES Arnoldi basis (CGS2) is orthonormal to working precision", "[linalg]") {
+    const int n = 80, m = 40;
+    auto A = [n](const double* x, double* y) {  // nonnormal, ill-conditioned bidiagonal-plus
+        for (int i = 0; i < n; ++i)
+            y[i] = (1.0 + 0.05 * i) * x[i] + (i > 0 ? -2.5 * x[i - 1] : 0.0) + (i < n - 1 ? 0.1 * x[i + 1] : 0.0);
+    };
+    auto P = [n](const double* v, double* z) { std::copy(v, v + n, z); };
+    std::vector<double> b(n, 1.0);
+    for (auto reorth : {linalg::GmresRestart::Reorth::Always, linalg::GmresRestart::Reorth::Selective}) {
+        std::vector<double> x(n, 0.0);
+        linalg::GmresRestart rule;
+        rule.m = m;
+        rule.maxRestarts = 1;  // one full cycle: V holds m+1 Arnoldi vectors
+        rule.reorth = reorth;
+        linalg::GmresWorkspace ws;
+        SolveControl ctl;
+        ctl.tol = 1e-300;
+        linalg::gmres(A, P, b.data(), x.data(), n, rule, ctl, ws);
+        double worst = 0.0;
+        for (int i = 0; i <= m; ++i)
+            for (int j = 0; j <= i; ++j) {
+                double s = 0.0;
+                for (int t = 0; t < n; ++t) s += ws.V[i * n + t] * ws.V[j * n + t];
+                worst = std::max(worst, std::abs(s - (i == j ? 1.0 : 0.0)));
+            }
+        CHECK(worst < 1e-13);
+    }
 }
