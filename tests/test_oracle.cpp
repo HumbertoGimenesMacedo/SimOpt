@@ -1,5 +1,6 @@
 // Oracle invariants: ARTEA's acceptance tests (Alg. 7), the error condition H.12 when certified
 // with gamma <= zeta/(2D), and the bookkeeping fixed in this version.
+#include <cstdio>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
@@ -7,6 +8,7 @@
 
 #include "simopt/oracle/artea.hpp"
 #include "simopt/oracle/calibrated_gamma.hpp"
+#include "simopt/oracle/certified_gamma.hpp"
 #include "simopt/problems/laplace2d.hpp"
 #include "simopt/problems/second_order_ode.hpp"
 
@@ -91,4 +93,158 @@ TEST_CASE("Fixed-tolerance oracle solves once per equation", "[oracle]") {
     CHECK(r.stats.adjointSolves == 1);
     const auto ref = referenceGradient(p, {0.5, 1.0, 0.25}, 1e-12);
     CHECK(norm2(r.grad - ref.grad) <= 1e-6 * ref.gradNorm);
+}
+
+TEST_CASE("Laplace error constants bound the gradient error for any residuals", "[oracle][theory]") {
+    problems::Laplace2D::Options lo;
+    lo.M = 20;
+    problems::Laplace2D p(lo);
+    const auto c = p.errorConstants({});
+    REQUIRE(c.has_value());
+    CHECK_FALSE(c->dependsOnZ);
+    const Vec z = {0.5, 1.0, 0.25};
+    const auto ref = referenceGradient(p, z, 1e-12);
+    for (double tR : {1e-1, 1e-3, 1e-12})
+        for (double tP : {1e-1, 1e-3, 1e-12})
+            for (bool warm : {false, true}) {  // cold start, or warm start from another z
+                auto ws = p.makeWorkspace();
+                SolveControl ctl;
+                if (warm) {
+                    ctl.tol = 1e-10;
+                    p.solveState({-1.0, 2.0, 3.0}, ctl, *ws);
+                    p.solveAdjoint({-1.0, 2.0, 3.0}, ctl, *ws);
+                }
+                ctl.tol = tR;
+                const auto rs = p.solveState(z, ctl, *ws);
+                ctl.tol = tP;
+                const auto ra = p.solveAdjoint(z, ctl, *ws);
+                Vec g;
+                p.reducedGradient(z, *ws, g);
+                const double err = norm2(g - ref.grad);
+                CHECK(err <= c->state * rs.residual + c->adjoint * ra.residual + 1e-10);
+            }
+}
+
+TEST_CASE("Certified gamma: H.12 holds at every iteration (Laplace)", "[oracle][theory]") {
+    problems::Laplace2D::Options lo;
+    lo.M = 16;
+    problems::Laplace2D p(lo);
+    CertifiedGamma::Options co;
+    co.safety = 1.0 - 1e-9;  // zeta = req.zeta
+    ArteaOracle o(p, std::make_unique<CertifiedGamma>(p, co), ArteaParams{});
+    const double zeta = 0.05;
+    Vec z = {0.5, 1.0, 0.25};
+    double gPrev = kNaN, worst = 0.0;
+    int certified = 0;
+    for (int k = 0; k < 300; ++k) {
+        const auto r = o.evaluate({z, k, gPrev, zeta});
+        REQUIRE(r.ok);
+        if (r.certified) {
+            ++certified;
+            const auto ref = referenceGradient(p, z, 1e-12);
+            worst = std::max(worst, norm2(r.grad - ref.grad) / ref.gradNorm);
+        }
+        for (std::size_t i = 0; i < z.size(); ++i) z[i] -= 0.02 * r.grad[i];
+        gPrev = r.gradNorm;
+    }
+    CHECK(certified == 300);
+    CHECK(worst <= zeta);
+}
+
+TEST_CASE("ODE error constants bound the gradient error for any residuals", "[oracle][theory]") {
+    auto p = smallOde(24);
+    const auto c = p.errorConstants(kZ0);
+    REQUIRE(c.has_value());
+    const auto ref = referenceGradient(p, kZ0, 1e-12);
+    CHECK(c->gradNorm == Approx(ref.gradNorm).epsilon(1e-6));
+    for (double tR : {1e-1, 1e-3, 1e-12})
+        for (double tP : {1e-1, 1e-3, 1e-12})
+            for (bool warm : {false, true}) {
+                auto ws = p.makeWorkspace();
+                SolveControl ctl;
+                if (warm) {
+                    ctl.tol = 1e-10;
+                    const Vec zo = {1, -3, -4, 1, 1, 5, 0, 0};
+                    p.solveState(zo, ctl, *ws);
+                    p.solveAdjoint(zo, ctl, *ws);
+                }
+                ctl.tol = tR;
+                const auto rs = p.solveState(kZ0, ctl, *ws);
+                ctl.tol = tP;
+                const auto ra = p.solveAdjoint(kZ0, ctl, *ws);
+                Vec g;
+                p.reducedGradient(kZ0, *ws, g);
+                const double R = rs.residual, r = ra.residual;
+                const double bound = c->state * R + c->adjoint * r + c->quadratic * R * (c->stateGain * R + r);
+                CHECK(norm2(g - ref.grad) <= bound + 1e-9);
+            }
+}
+
+TEST_CASE("ODE perturbation bounds hold at points near the anchor", "[oracle][theory]") {
+    auto p = smallOde(24);
+    const auto c = p.errorConstants(kZ0);
+    REQUIRE(c.has_value());
+    REQUIRE(c->near);
+    const auto same = c->near(kZ0);  // at the anchor the bounds are the anchor's constants
+    REQUIRE(same.has_value());
+    CHECK(same->state == Approx(c->state));
+    CHECK(same->adjoint == Approx(c->adjoint));
+    const Vec dir = {0.3, -1.0, 0.7, 0.5, -0.8, 0.2, 1.0, -0.6};
+    for (double eps : {1e-6, 1e-5, 1e-4, 1e-3, 1e-2}) {
+        Vec z = kZ0;
+        for (std::size_t i = 0; i < z.size(); ++i) z[i] += eps * dir[i];
+        const auto b = c->near(z);
+        if (!b) continue;  // outside the region where the bounds hold
+        const auto exact = p.errorConstants(z);
+        CHECK(b->state >= exact->state);
+        CHECK(b->adjoint >= exact->adjoint);
+        CHECK(b->stateGain >= exact->stateGain * (1 - 1e-9));
+        const auto ref = referenceGradient(p, z, 1e-12);
+        for (double tR : {1e-1, 1e-3})
+            for (double tP : {1e-1, 1e-3}) {
+                auto ws = p.makeWorkspace();
+                SolveControl ctl;
+                ctl.tol = tR;
+                const auto rs = p.solveState(z, ctl, *ws);
+                ctl.tol = tP;
+                const auto ra = p.solveAdjoint(z, ctl, *ws);
+                Vec g;
+                p.reducedGradient(z, *ws, g);
+                const double R = rs.residual, r = ra.residual;
+                const double bound = b->state * R + b->adjoint * r + b->quadratic * R * (b->stateGain * R + r);
+                CHECK(norm2(g - ref.grad) <= bound + 1e-9);
+            }
+    }
+    Vec far = kZ0;
+    far[0] = 0.2;  // a large move: the bounds must refuse rather than extrapolate
+    CHECK_FALSE(c->near(far).has_value());
+}
+
+TEST_CASE("Certified gamma: H.12 holds at every iteration (ODE)", "[oracle][theory]") {
+    auto p = smallOde(16);
+    CertifiedGamma::Options co;
+    co.safety = 1.0 - 1e-9;
+    auto ctlr = std::make_unique<CertifiedGamma>(p, co);
+    const CertifiedGamma* cg = ctlr.get();
+    ArteaOracle o(p, std::move(ctlr), ArteaParams{});
+    const double zeta = 0.05;
+    Vec z = kZ0;
+    double gPrev = kNaN, worst = 0.0;
+    int certified = 0;
+    for (int k = 0; k < 400; ++k) {
+        const auto r = o.evaluate({z, k, gPrev, zeta});
+        REQUIRE(r.ok);
+        if (r.certified) {
+            ++certified;
+            const auto ref = referenceGradient(p, z, 1e-12);
+            worst = std::max(worst, norm2(r.grad - ref.grad) / ref.gradNorm);
+        }
+        for (std::size_t i = 0; i < z.size(); ++i) z[i] -= 0.04 * r.grad[i];
+        gPrev = r.gradNorm;
+    }
+    CHECK(certified == 400);
+    CHECK(worst <= zeta);
+    CHECK(cg->gradientBoundMisses() == 0);
+    CHECK(cg->recomputations() < 400);  // the perturbation bounds avoid most recomputations
+    INFO("recomputations " << cg->recomputations());
 }

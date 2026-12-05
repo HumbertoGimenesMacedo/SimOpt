@@ -5,7 +5,10 @@
 // separate one for reference gradients) can share one Problem.
 #pragma once
 
+#include <functional>
+#include <limits>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -37,6 +40,24 @@ struct Measurements {
     Vec target;               ///< u*_i
 };
 
+/// Constants of the gradient-error bound of Sec. 4.1,
+///   ||g~ - grad F(z)|| <= state ||R|| + adjoint ||r_psi||,
+/// valid for ANY state residual R and adjoint residual r_psi (norms as reported by the solvers).
+/// With them ARTEA's choice gamma_1 = zeta^ w / state, gamma_2 = zeta^ (1 - w) / adjoint makes
+/// H.12 hold at every certified iteration.
+struct ErrorConstants {
+    double state = 0.0, adjoint = 0.0;
+    bool dependsOnZ = true;  ///< false: the same constants hold for every z
+    /// Second-order term for problems whose gradient is bilinear in (u, psi):
+    ///   + quadratic * ||R|| * (stateGain ||R|| + ||r_psi||)   (0 for linear problems).
+    double quadratic = 0.0, stateGain = 0.0;
+    double gradNorm = std::numeric_limits<double>::quiet_NaN();  ///< ||grad F(z)|| if computed
+    /// For z-dependent constants: rigorous upper bounds of the same constants at another z,
+    /// derived from the quantities at the anchor (perturbation bounds, O(1) work), or nullopt
+    /// where the bounds no longer hold. Empty: the constants must be recomputed at every new z.
+    std::function<std::optional<ErrorConstants>(const Vec&)> near;
+};
+
 class Problem {
 public:
     virtual ~Problem() = default;
@@ -58,6 +79,9 @@ public:
     /// misfit), so its Hessian is constant and a Lipschitz constant estimated at one point is
     /// exact everywhere (used by the theory step rule).
     virtual bool constantHessian() const { return false; }
+    /// Exact constants of the gradient-error bound at z, if the problem can compute them.
+    virtual std::optional<ErrorConstants> errorConstants(const Vec& /*z*/) const { return std::nullopt; }
+    virtual bool providesErrorConstants() const { return false; }
 
     /// Forget the warm start of one equation (its next solve starts from zero).
     virtual void resetWarmStart(Workspace& ws, Equation eq) const = 0;

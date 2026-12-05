@@ -13,7 +13,7 @@ parameter-estimation problems of Ch. 2.
 |---|---|
 | `linalg` | Prefactored Toeplitz Thomas (single, batched, accumulate), SOR in correction form, matrix-free restarted GMRES |
 | `problems` | `SecondOrderOde` (SOR with the relaxation factor of eq. 2.48, state and adjoint) and `Laplace2D` (AF1/ADI with periodic α, nα = 5, for the state; preconditioned restarted GMRES for the adjoint) |
-| `oracle` | `ArteaOracle` (Alg. 7) with pluggable tolerance controllers: fixed γ, scheduled γ, and a calibrated γ that enforces the error condition H.12 (probes plus error feedback); Hessian-based curvature estimate; `FixedToleranceOracle` for the exact-gradient reference method (GD) |
+| `oracle` | `ArteaOracle` (Alg. 7) with pluggable tolerance controllers: fixed γ, scheduled γ, a calibrated γ (probes plus error feedback) and the default certified γ, computed from the exact constants of the gradient-error bound so that H.12 holds at every iteration; Hessian-based curvature estimate; `FixedToleranceOracle` for the exact-gradient reference method (GD) |
 | `optim` | `Igdmd` (constant, diminishing, or the admissible step of H.13 `θ·2c1/(c2²L)` with L from the Hessian of F), direction rules (steepest descent, BFGS with selectable curvature policy and H₀ scaling), and the `H8Safeguard` decorator that enforces (5.10a)–(5.10b) for any inner rule |
 | `app` | JSON configuration with presets, the `simopt` command line, and versioned run directories |
 | `python/simopt_analysis` | Readers, publication figures (vector PDF, colour-blind-safe), parameter sweeps |

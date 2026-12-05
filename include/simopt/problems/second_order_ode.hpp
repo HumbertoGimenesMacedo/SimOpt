@@ -42,6 +42,11 @@ public:
     SolveReport solveState(const Vec& z, const SolveControl& ctl, Workspace& ws) const override;
     SolveReport solveAdjoint(const Vec& z, const SolveControl& ctl, Workspace& ws) const override;
     void reducedGradient(const Vec& z, const Workspace& ws, Vec& grad) const override;
+    /// Constants of ||g~ - grad F(z)|| <= dR ||R|| + dPsi ||r|| + q ||R|| (2a ||R|| + ||r||) at z:
+    /// exact state and adjoint by Thomas (O(M), only for the constants), the 8 x M maps of the
+    /// linearized error, their spectral norms, and a = ||A(z)^-1||_2 for the quadratic term.
+    std::optional<ErrorConstants> errorConstants(const Vec& z) const override;
+    bool providesErrorConstants() const override { return true; }
     double objective(const Vec& z, const Workspace& ws) const override;
     void resetWarmStart(Workspace& ws, Equation eq) const override;
     using Problem::resetWarmStart;

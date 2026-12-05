@@ -600,8 +600,13 @@ Critérios, nesta ordem: (1) não alterar método nem teoria; (2) desempenho; (3
 * `StepRule` ganhou o tipo `theory`: `t = θ · 2c1/(c2² L)` (Thm. 6.4 + H.13), com `L` estimado pela
   Hessiana de F (`oracle/curvature`) e reestimado em k = 100, 400, … quando F não é quadrática
   (`Problem::constantHessian()`); ver `docs/PARAMETERS.md`, E06.
-* `CalibratedGamma` corrige a escala de D com o erro medido no próprio run (realimentação), o que
-  faz H.12 valer também para resoluções com partida a quente.
+* `CalibratedGamma` corrige a escala de D com o erro medido no próprio run (realimentação), mas
+  ainda estima D: H.12 falha em parte das iterações (E08). Por isso o padrão passou a ser o
+  `CertifiedGamma` (`oracle/certified_gamma`): o problema fornece as constantes exatas da cota do
+  erro (`Problem::errorConstants`), com `‖g̃ − ∇F‖ ≤ D_R‖R‖ + D_ψ‖r‖` para quaisquer resíduos, e
+  γ = ẑ·w/D com ẑ = ζ/(1+ζ) faz H.12 valer em toda iteração certificada. No Laplace as constantes
+  independem de z (calculadas uma vez); na EDO dependem de z e, entre recálculos, são majoradas por
+  cotas de perturbação rigorosas (`ErrorConstants::near`). Ver `docs/PARAMETERS.md`, E09–E09d.
 * GMRES: Arnoldi por Gram–Schmidt clássico duas vezes (CGS2) com varredura fundida; reduções com
   quatro acumuladores. AF1: resoluções de coluna intercaladas de quatro em quatro.
 * O preset `recommended` é o padrão; todos os seus valores vêm dos estudos em `experiments/`.

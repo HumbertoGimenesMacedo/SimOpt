@@ -5,6 +5,7 @@
 
 #include "simopt/oracle/artea.hpp"
 #include "simopt/oracle/calibrated_gamma.hpp"
+#include "simopt/oracle/certified_gamma.hpp"
 #include "simopt/oracle/curvature.hpp"
 #include "simopt/problems/laplace2d.hpp"
 #include "simopt/problems/second_order_ode.hpp"
@@ -107,13 +108,17 @@ json presetDefaults(const std::string& preset, const std::string& problem, const
     // ---- recommended: every free constant chosen so that H.8, H.12 and H.13 hold together ----
     // (values set by the studies in experiments/, see docs/PARAMETERS.md)
     if (!thesis) {
-        if (method == "igd")  // E04: a small zeta pays for itself through the longer step of H.13
-            c["oracle"]["gamma"] = {{"type", "calibrated"}, {"zeta_safety", 0.03}, {"first_probe_gap", 1},
-                                    {"cost_split", "measured"}};
-        if (method == "ibfgs") {  // E05 (best geometric mean over ODE and Laplace), confirmed by E05b
-            c["oracle"]["gamma"] = {{"type", "calibrated"}, {"zeta_safety", 0.05}, {"cost_split", "measured"}};
-            c["direction"]["h8"]["c1p"] = 0.4;
-            c["direction"]["curvature"] = "skip_if_not_positive";
+        // gamma from the exact error constants (certified): H.12 holds at every iteration. The
+        // safety factor (zeta = safety c1'/c2') and c1' are the fastest of E09d (M = 32, 48, 64).
+        const bool ode = problem == "ode";
+        if (method == "igd")
+            c["oracle"]["gamma"] = {{"type", "certified"}, {"zeta_safety", ode ? 0.15 : 0.3},
+                                    {"cost_split", "measured"}, {"max_inflation", 0.3}};
+        if (method == "ibfgs") {
+            c["oracle"]["gamma"] = {{"type", "certified"}, {"zeta_safety", ode ? 0.1 : 0.5},
+                                    {"cost_split", "measured"}, {"max_inflation", 0.3}};
+            c["direction"]["h8"]["c1p"] = ode ? 0.8 : 0.2;
+            c["direction"]["curvature"] = "skip_if_not_positive";  // E05, E05c
             c["direction"]["h0"] = "identity";
         }
         c["step"] = {{"type", "theory"}, {"theta", "auto"}, {"adapt", "auto"}, {"lipschitz", "hessian"}, {"zeta", "auto"}};
@@ -220,7 +225,7 @@ std::unique_ptr<problems::Problem> buildProblem(const json& p) {
 
 namespace {
 
-std::unique_ptr<oracle::ToleranceController> buildGamma(const json& g) {
+std::unique_ptr<oracle::ToleranceController> buildGamma(const json& g, const problems::Problem& prob) {
     const std::string type = get<std::string>(g, "type");
     if (type == "fixed") return std::make_unique<oracle::FixedGamma>(get<double>(g, "gamma1"), get<double>(g, "gamma2"));
     if (type == "scheduled") {
@@ -248,7 +253,15 @@ std::unique_ptr<oracle::ToleranceController> buildGamma(const json& g) {
         o.costSplit = g.value("cost_split", o.costSplit);
         return std::make_unique<oracle::CalibratedGamma>(o);
     }
-    throw ConfigError("unknown gamma type '" + type + "' (fixed | scheduled | calibrated)");
+    if (type == "certified") {
+        oracle::CertifiedGamma::Options o;
+        o.safety = g.value("zeta_safety", o.safety);
+        o.costSplit = g.value("cost_split", o.costSplit);
+        o.maxInflation = g.value("max_inflation", o.maxInflation);
+        require(o.maxInflation >= 0.0, "certified gamma: max_inflation must be >= 0");
+        return std::make_unique<oracle::CertifiedGamma>(prob, o);
+    }
+    throw ConfigError("unknown gamma type '" + type + "' (fixed | scheduled | calibrated | certified)");
 }
 
 optim::H8Params parseH8(const json& h) {
@@ -302,7 +315,7 @@ Experiment build(const json& c, const instrument::EventBus* bus) {
         prm.initialTolPsi = tolOr(oc, "initial_tau_psi");
         prm.maxStateTries = get<int>(oc, "max_state_tries");
         prm.maxAdjointTries = get<int>(oc, "max_adjoint_tries");
-        e.oracle = std::make_unique<oracle::ArteaOracle>(*e.problem, buildGamma(oc.at("gamma")), prm);
+        e.oracle = std::make_unique<oracle::ArteaOracle>(*e.problem, buildGamma(oc.at("gamma"), *e.problem), prm);
     } else {
         throw ConfigError("unknown oracle type '" + otype + "' (artea | fixed_tolerance)");
     }
@@ -352,9 +365,12 @@ Experiment build(const json& c, const instrument::EventBus* bus) {
             zeta = sc["zeta"].get<double>();
         } else if (otype == "artea") {
             const json& g = oc.at("gamma");
-            require(get<std::string>(g, "type") == "calibrated",
+            const std::string gt = get<std::string>(g, "type");
+            require(gt == "calibrated" || gt == "certified",
                     "step.type = theory with a fixed or scheduled gamma: give step.zeta (H.12 constant)");
-            zeta = g.value("zeta_safety", oracle::CalibratedGamma::Options{}.safety) * h8.c1p / h8.c2p;
+            const double defSafety = gt == "certified" ? oracle::CertifiedGamma::Options{}.safety
+                                                       : oracle::CalibratedGamma::Options{}.safety;
+            zeta = g.value("zeta_safety", defSafety) * h8.c1p / h8.c2p;  // the same zeta as the controller's
         }
         step.zeta = zeta;
         step.factor = optim::admissibleStepFactor(h8.c1p, h8.c2p, zeta);

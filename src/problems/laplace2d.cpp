@@ -1,5 +1,7 @@
 #include "simopt/problems/laplace2d.hpp"
 
+#include "simopt/linalg/symeig.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -92,6 +94,75 @@ Laplace2D::Laplace2D(Options opt) : opt_(std::move(opt)) {
     if (opt_.restart.kind == linalg::GmresRestart::Kind::LegacyAdaptive) opt_.restart.gridM = M_;
 
     buildSamples();
+    buildErrorConstants();
+}
+
+namespace {
+/// x = L^{-1} f for the unscaled 5-point Laplacian L (diagonal -4, neighbours 1) on the M x M
+/// interior with homogeneous Dirichlet data; index c*M + r. Exact: sine transform along c
+/// (L = T (+) T, T = tridiag(1, -2, 1), eigenvectors sin(j k pi/(M+1))), then one tridiagonal
+/// solve per mode along r. O(M^3); used only to compute the error constants.
+void dirichletSolve(int M, const Vec& f, Vec& x) {
+    const double s = std::sqrt(2.0 / (M + 1));
+    std::vector<double> S(static_cast<std::size_t>(M) * M);
+    for (int j = 0; j < M; ++j)
+        for (int k = 0; k < M; ++k) S[j * M + k] = s * std::sin((j + 1.0) * (k + 1.0) * M_PI / (M + 1));
+    Vec fh(f.size(), 0.0);
+    for (int k = 0; k < M; ++k)
+        for (int c = 0; c < M; ++c) {
+            const double w = S[c * M + k];
+            for (int r = 0; r < M; ++r) fh[k * M + r] += w * f[c * M + r];
+        }
+    for (int k = 0; k < M; ++k) {
+        const double mu = -2.0 + 2.0 * std::cos((k + 1.0) * M_PI / (M + 1));
+        linalg::ToeplitzThomas(M, 1.0, -2.0 + mu, 1.0).solve(fh.data() + k * M);
+    }
+    x.assign(f.size(), 0.0);
+    for (int c = 0; c < M; ++c)
+        for (int k = 0; k < M; ++k) {
+            const double w = S[c * M + k];
+            for (int r = 0; r < M; ++r) x[c * M + r] += w * fh[k * M + r];
+        }
+}
+
+double largestSingularValue(const std::vector<Vec>& rows) {  // ||A||_2 from the Gram matrix A A'
+    const std::size_t m = rows.size();
+    Mat G(m);
+    for (std::size_t i = 0; i < m; ++i)
+        for (std::size_t j = 0; j < m; ++j) G(i, j) = dot(rows[i], rows[j]);
+    const Vec ev = linalg::symmetricEigenvalues(G);
+    return std::sqrt(std::max(0.0, ev.back()));
+}
+}  // namespace
+
+void Laplace2D::buildErrorConstants() {
+    // Interior unknowns (column c = 1..M, row r = 1..M) at index (c-1)*M + (r-1). The adjoint
+    // system decouples: its interior rows are L psi_int = b_int (the boundary rows only recover
+    // psi on y = 0, 1), and the gradient reads psi_int on the last interior column only:
+    //   e_d = -sum_{r=1..M} (r h)^d dpsi(M, r),   dpsi_int = L^{-1}(2 S'S du - r_int),
+    //   du = h^2 L^{-1} R  (the AF1 residual is R = L u / h^2 on the interior).
+    // Hence e = H R - G r_int with G = W' E L^{-1}, H = 2 h^2 G S'S L^{-1}, and since L is
+    // symmetric the rows of G and H are g_d = L^{-1} E' w_d, h_d = h^2 L^{-1} (2 S'S g_d).
+    // ||r_int|| <= ||r_psi|| (GMRES reports the residual over all rows).
+    const int M = M_;
+    const std::size_t nd = designDim(), ni = static_cast<std::size_t>(M) * M;
+    std::vector<double> mask(ni, 0.0);
+    for (const int id : I_) {
+        const int col = id / P_, row = id % P_;
+        if (col >= 1 && col <= M && row >= 1 && row <= M) mask[(col - 1) * M + (row - 1)] = 2.0;
+    }
+    std::vector<Vec> G(nd), H(nd);
+    for (std::size_t d = 0; d < nd; ++d) {
+        Vec rhs(ni, 0.0);
+        for (int r = 0; r < M; ++r) rhs[(M - 1) * M + r] = std::pow((r + 1) * h_, double(d));
+        dirichletSolve(M, rhs, G[d]);
+        for (std::size_t i = 0; i < ni; ++i) rhs[i] = mask[i] * G[d][i];
+        dirichletSolve(M, rhs, H[d]);
+        for (double& v : H[d]) v *= h_ * h_;
+    }
+    errorConstants_.state = largestSingularValue(H);
+    errorConstants_.adjoint = largestSingularValue(G);
+    errorConstants_.dependsOnZ = false;
 }
 
 void Laplace2D::buildSamples() {

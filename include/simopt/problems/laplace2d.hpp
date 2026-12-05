@@ -60,6 +60,11 @@ public:
     double objective(const Vec& z, const Workspace& ws) const override;
     /// u is linear in the boundary coefficients z and F is a least-squares misfit: F is quadratic.
     bool constantHessian() const override { return true; }
+    /// Sharp constants of ||g~ - grad F|| <= dR ||R|| + dPsi ||r_psi||: the gradient error is
+    /// linear in the residuals, e = H R - G r_psi, and dR = ||H||_2, dPsi = ||G||_2 (independent
+    /// of z; computed once, exactly, by a sine-transform solver).
+    std::optional<ErrorConstants> errorConstants(const Vec&) const override { return errorConstants_; }
+    bool providesErrorConstants() const override { return true; }
     void resetWarmStart(Workspace& ws, Equation eq) const override;
     using Problem::resetWarmStart;
 
@@ -76,6 +81,7 @@ public:
 
 private:
     void buildSamples();
+    void buildErrorConstants();
 
     Options opt_;
     int M_, P_;
@@ -86,6 +92,7 @@ private:
     double omegaP_;
     std::vector<int> I_;  ///< measured linear indices col*P + row (column = x index), sorted unique
     Vec uStar_;
+    ErrorConstants errorConstants_;
 };
 
 }  // namespace simopt::problems

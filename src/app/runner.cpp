@@ -9,6 +9,7 @@
 
 #include "simopt/oracle/artea.hpp"
 #include "simopt/oracle/calibrated_gamma.hpp"
+#include "simopt/oracle/certified_gamma.hpp"
 #include "simopt/version.hpp"
 
 namespace simopt::app {
@@ -135,6 +136,11 @@ RunOutput runExperiment(const json& resolved, bool verbose) {
         if (auto* cg = dynamic_cast<const oracle::CalibratedGamma*>(&a->controller()))
             rec_["calibration"] = {{"D_R", cg->dR()}, {"D_psi", cg->dPsi()}, {"w_R", cg->weightR()},
                                    {"probes", cg->probes()}, {"scale", cg->scale()}};
+        if (auto* cc = dynamic_cast<const oracle::CertifiedGamma*>(&a->controller()))
+            rec_["certification"] = {{"D_R", cc->dR()}, {"D_psi", cc->dPsi()}, {"w_R", cc->weightR()},
+                                     {"recomputations", cc->recomputations()},
+                                     {"constants_seconds", cc->constantsSeconds()},
+                                     {"gradient_bound_misses", cc->gradientBoundMisses()}};
     }
     if (auto* b = dynamic_cast<const optim::Bfgs*>(&e.optimizer->direction().inner()))
         rec_["bfgs"] = {{"updates", b->updates()}, {"skips", b->skips()}, {"resets", b->resets()}};

@@ -37,6 +37,8 @@ public:
     virtual GradientSample sample(const Vec& z, const ProbeRequest& r) = 0;
     virtual double floorR() const = 0;
     virtual double floorPsi() const = 0;
+    /// Seconds the controller spent on its own work (counted as probe time of the evaluation).
+    virtual void chargeOverhead(double /*seconds*/) {}
 };
 
 class ToleranceController {

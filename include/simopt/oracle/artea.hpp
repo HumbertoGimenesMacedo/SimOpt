@@ -32,6 +32,7 @@ private:
     GradientSample sample(const Vec& z, const ProbeRequest& r) override;
     double floorR() const override { return prm_.floorR; }
     double floorPsi() const override { return prm_.floorPsi; }
+    void chargeOverhead(double seconds) override { probeStats_.probeSeconds += seconds; }
 
     const problems::Problem& problem_;
     std::unique_ptr<problems::Workspace> ws_;
