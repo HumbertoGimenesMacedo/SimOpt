@@ -50,6 +50,7 @@ Two findings about the settings of Sec. 7.1 follow from these relations:
 | ζ (IGD) | — (γ = 60, 3) | ζ = 0.15 (ODE), 0.3 (Laplace) | E09d |
 | c1', ζ, curvature, H₀ (IBFGS) | 10⁻³, — (γ = 10⁻³, 10⁻¹), skip, I | ODE: c1' = 0.8, ζ = 0.1 c1' = 0.08; Laplace: c1' = 0.2, ζ = 0.5 c1' = 0.1; skip, I | E09d, E05c |
 | ODE constants between anchors | — | perturbation bounds, new anchor at 30 % inflation | E09c |
+| split of the error budget (certified γ) | equal (½, ½) | by solver work (deterministic cost model) | E09, below |
 | ρ_R, ρ_ψ; H.8 length; n_α | 0.5, 0.1; normalize; 5 | unchanged | E08 |
 | step | `c/n_s` | `θ · 2 c1/(c2² L)`; θ = 0.99 if F is quadratic (L exact), else θ = 0.9 with L re-estimated at k = 100, 400, … | Thm. 6.4, H.13, E06 |
 | tolerance ceiling | τ₀ | τ₀ (Alg. 7) | E07 |
@@ -324,8 +325,8 @@ computes them from the discrete equations instead of estimating them (`Problem::
   of 10⁻⁵, the final one by 0.3 % (unit test: bounds ≥ exact constants and ≥ the actual error of
   arbitrary solves at perturbed points).
 
-With `ẑ = ζ/(1 + ζ)` and a split `w` of the error budget between the equations (measured solve
-costs), the controller sets `γ1 = ẑ w/D_R`, `γ2 = ẑ (1 − w)/D_ψ` (for the ODE scaled down so that
+With `ẑ = ζ/(1 + ζ)` and a split `w` of the error budget between the equations (by solver cost,
+see *Cost split* below), the controller sets `γ1 = ẑ w/D_R`, `γ2 = ẑ (1 − w)/D_ψ` (for the ODE scaled down so that
 the quadratic term fits in the same budget). ARTEA's acceptance tests then give
 `‖e‖ ≤ ẑ ‖g̃‖ ≤ ẑ (‖∇F‖ + ‖e‖)`, i.e. `‖e‖ ≤ ζ ‖∇F‖`: **H.12 holds at every certified iteration,
 not on average.** The unit tests check this along 300–400 iterations of descent on both problems
@@ -367,4 +368,24 @@ The ODE prefers a small ζ (its warm-started SOR solves are cheap, the step fact
 dominates); Laplace prefers a larger one (AF1 and GMRES solves are expensive). For IBFGS on Laplace
 a small c1' (wide-angle directions, close to Newton on this quadratic F) with a large ζ is best.
 ODE IGD ζ = 0.1 and 0.15 tie; 0.15 is faster at M = 64.
+
+**Cost split: work, not wall-clock time.** The split `w = a_R/(a_R + a_ψ)` needs the relative cost
+of the two solves. Wall-clock seconds (`cost_split = "measured"`, used in E09–E09d) make γ, and so
+every iterate, depend on the machine's timing: three runs of ODE IBFGS at M = 32 took 0.86 M, 1.14 M
+and 1.35 M iterations. The default `"work"` uses the cost each kernel counts
+(`SolveReport::work`): per SOR pass 12 M flops (state and adjoint run the same kernel, so the split
+is the ratio of sweeps); per AF1 iteration 21 per node; for GMRES the operator, the preconditioner,
+both CGS passes and the update. The preconditioner's Thomas solve is a serial recurrence, unlike the
+interleaved ADI sweeps, and is charged 15 per row instead of its 5 flops (fitted once against
+wall-clock time). Runs are now reproducible bit for bit, with the same speed within the timing noise:
+
+| case | `work` | `measured` |
+|---|---|---|
+| Laplace IGD 32 | w = 0.46, 0.56 s | w = 0.43, 0.60 s |
+| Laplace IBFGS 32 | w = 0.23, 0.087 s | w = 0.21, 0.099 s |
+| Laplace IGD 64 | w = 0.48, 7.4–7.8 s | w = 0.45, 7.1–8.1 s |
+| Laplace IBFGS 64 | w = 0.16, 0.84 s | w = 0.13, 0.79 s |
+| ODE IGD 32 | w = 0.62, 1.40 s | w = 0.62, 1.34 s |
+
+The cost is flat near the optimal split, which is why a few percent in `w` does not show.
 

@@ -112,10 +112,16 @@ inline int legacyAdapt(int gridM, int m, double drop) {
 }
 }  // namespace detail
 
+/// Flops of one application of A and of the preconditioner, for SolveReport::work.
+struct GmresCost {
+    double applyA = 0.0, applyP = 0.0;
+};
+
 /// A(x, y): y = A x.  P(v, z): z = M^{-1} v.  x: initial guess on entry, solution on exit.
 template <class ApplyA, class ApplyP>
 SolveReport gmres(ApplyA&& A, ApplyP&& P, const double* b, double* x, int n,
-                  const GmresRestart& rule, const SolveControl& ctl, GmresWorkspace& ws) {
+                  const GmresRestart& rule, const SolveControl& ctl, GmresWorkspace& ws,
+                  const GmresCost& cost = {}) {
     Stopwatch sw;
     SolveReport rep;
     const int mCap = rule.kind == GmresRestart::Kind::Fixed ? rule.m : 5;
@@ -126,7 +132,10 @@ SolveReport gmres(ApplyA&& A, ApplyP&& P, const double* b, double* x, int n,
     double* r = ws.r.data();
     double* w = ws.w.data();
 
+    const double dn = n;
+    double work = 0.0;
     auto trueResidual = [&]() {
+        work += cost.applyA + 3.0 * dn;
         A(x, r);
         for (int i = 0; i < n; ++i) r[i] = b[i] - r[i];
         return std::sqrt(detail::dotn(r, r, n));
@@ -151,6 +160,7 @@ SolveReport gmres(ApplyA&& A, ApplyP&& P, const double* b, double* x, int n,
         // z = M^{-1} r  -> first Krylov vector
         double* v0 = ws.V.data();
         P(r, v0);
+        work += cost.applyP + 3.0 * dn;
         const double beta = std::sqrt(detail::dotn(v0, v0, n));
         if (!(beta > 0.0)) break;
         const double invBeta = 1.0 / beta;
@@ -165,15 +175,18 @@ SolveReport gmres(ApplyA&& A, ApplyP&& P, const double* b, double* x, int n,
             A(vk, w);
             P(w, vk1);
             ++matvecs;
+            work += cost.applyA + cost.applyP + dn;  // + normalization
             double* hk = ws.H.data() + static_cast<std::size_t>(k) * (mCap + 1);  // column k
             const bool selective = rule.reorth == GmresRestart::Reorth::Selective;
             const double norm0 = selective ? std::sqrt(detail::dotn(vk1, vk1, n)) : 0.0;
+            if (selective) work += 2.0 * dn;
             double proj[kMaxRestart + 1];
             double hn = 0.0;
             for (int pass = 0; pass < 2; ++pass) {  // CGS (+ re-orthogonalization)
                 for (int j = 0; j <= k; ++j)
                     proj[j] = detail::dotn(ws.V.data() + static_cast<std::size_t>(j) * n, vk1, n);
                 const double h2 = detail::subtractProjections(vk1, ws.V.data(), proj, k + 1, n);
+                work += (4.0 * (k + 1) + 2.0) * dn;  // k+1 dots, k+1 axpys, ||w||^2
                 for (int j = 0; j <= k; ++j) hk[j] = pass == 0 ? proj[j] : hk[j] + proj[j];
                 hn = std::sqrt(h2);
                 if (selective && hn > 0.70710678118654752 * norm0) break;
@@ -214,6 +227,7 @@ SolveReport gmres(ApplyA&& A, ApplyP&& P, const double* b, double* x, int n,
             const double yj = ws.y[j];
             for (int i = 0; i < n; ++i) x[i] += yj * vj[i];
         }
+        work += 2.0 * k * dn;
         res = trueResidual();
         ++cycles;
         if (rule.kind == GmresRestart::Kind::LegacyAdaptive)
@@ -222,6 +236,7 @@ SolveReport gmres(ApplyA&& A, ApplyP&& P, const double* b, double* x, int n,
     }
     rep.residual = res;
     rep.iters = matvecs;
+    rep.work = work;
     rep.seconds = sw.seconds();
     return rep;
 }

@@ -10,8 +10,10 @@
 // at every certified iteration, k = 0 included. The split w in (0, 1) does not affect the
 // guarantee; it minimizes solver cost, w = a_R / (a_R + a_psi) with a = seconds per decade of
 // residual reduction. Warm-started solves reduce their residuals by similar factors per
-// iteration, so a_R : a_psi is taken as the ratio of the run's cumulative solve times
-// (cost_split = "equal": w = 1/2, the split of the thesis).
+// iteration, so a_R : a_psi is taken as the ratio of the run's cumulative solver work: flops counted
+// by the kernels (cost_split = "work", deterministic: a run is reproducible bit for bit), or
+// wall-clock seconds ("measured", which makes the iterates depend on the machine's timing);
+// "equal": w = 1/2, the split of the thesis.
 //
 // Problems with a gradient bilinear in (u, psi) (the ODE) add a second-order term
 // q ||R|| (s ||R|| + ||r||) <= q gamma_1 (s gamma_1 + gamma_2) ||g~||^2; the gammas are scaled
@@ -31,7 +33,7 @@ class CertifiedGamma final : public ToleranceController {
 public:
     struct Options {
         double safety = 0.5;                 ///< zeta = safety * c1'/c2'
-        std::string costSplit = "measured";  ///< "measured" | "equal"
+        std::string costSplit = "work";  ///< "work" | "measured" | "equal"
         /// new anchor when the perturbation bounds exceed the anchor's constants by this factor
         double maxInflation = 0.3;
     };
@@ -54,7 +56,7 @@ private:
     problems::ErrorConstants cur_;  ///< valid at the current z
     bool have_ = false;
     double wR_ = 0.5;
-    double secR_ = 0.0, secPsi_ = 0.0;
+    double secR_ = 0.0, secPsi_ = 0.0;  ///< cumulative cost (flops or seconds)
     Vec zc_;                 ///< z at which c_ was computed
     double gBound_ = 0.0;    ///< bound on ||g~_k|| used for the quadratic term
     long recomputations_ = 0, misses_ = 0;

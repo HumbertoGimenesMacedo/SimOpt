@@ -47,6 +47,9 @@ struct SolveReport {
     long iters = 0;                                              ///< solver iterations (sweeps / matvecs)
     SolveStatus status = SolveStatus::Converged;
     double seconds = 0.0;
+    /// floating-point operations spent (a deterministic cost model of the solver, counted by the
+    /// kernel): the certified controller splits the error budget by work, not by wall-clock time
+    double work = 0.0;
 
     bool converged() const { return status == SolveStatus::Converged; }
     bool usable() const { return status != SolveStatus::Diverged; }

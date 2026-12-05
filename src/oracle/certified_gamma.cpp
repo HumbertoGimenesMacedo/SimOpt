@@ -8,7 +8,8 @@ namespace simopt::oracle {
 
 CertifiedGamma::CertifiedGamma(const problems::Problem& p, Options o) : p_(p), o_(std::move(o)) {
     require(o_.safety > 0 && o_.safety < 1, "certified gamma: zeta_safety must be in (0,1)");
-    require(o_.costSplit == "measured" || o_.costSplit == "equal", "certified gamma: cost_split must be measured | equal");
+    require(o_.costSplit == "work" || o_.costSplit == "measured" || o_.costSplit == "equal",
+            "certified gamma: cost_split must be work | measured | equal");
     require(p_.providesErrorConstants(),
             "certified gamma: the problem '" + p_.name() + "' does not provide error constants");
 }
@@ -66,9 +67,10 @@ ToleranceTargets CertifiedGamma::targets(const OracleRequest& req, ProbeContext&
 void CertifiedGamma::observe(const OracleResult& r) {
     if (!r.ok) return;
     if (cur_.quadratic > 0.0 && r.gradNorm > gBound_) ++misses_;
-    if (o_.costSplit != "measured") return;
-    secR_ += r.stats.stateSeconds;
-    secPsi_ += r.stats.adjointSeconds;
+    if (o_.costSplit == "equal") return;
+    const bool work = o_.costSplit == "work";
+    secR_ += work ? r.stats.stateWork : r.stats.stateSeconds;
+    secPsi_ += work ? r.stats.adjointWork : r.stats.adjointSeconds;
     if (secR_ > 0 && secPsi_ > 0)
         wR_ = std::clamp(secR_ / (secR_ + secPsi_), 0.05, 0.95);
 }

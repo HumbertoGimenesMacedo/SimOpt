@@ -248,3 +248,25 @@ TEST_CASE("Certified gamma: H.12 holds at every iteration (ODE)", "[oracle][theo
     CHECK(cg->recomputations() < 400);  // the perturbation bounds avoid most recomputations
     INFO("recomputations " << cg->recomputations());
 }
+
+TEST_CASE("Certified gamma with the work split is deterministic", "[oracle]") {
+    // the split must not depend on timing: two runs give bit-identical iterates
+    auto run = [](const problems::Problem& p, Vec z, double step) {
+        CertifiedGamma::Options co;
+        co.costSplit = "work";
+        ArteaOracle o(p, std::make_unique<CertifiedGamma>(p, co), ArteaParams{});
+        double gPrev = kNaN;
+        for (int k = 0; k < 200; ++k) {
+            const auto r = o.evaluate({z, k, gPrev, 0.05});
+            for (std::size_t i = 0; i < z.size(); ++i) z[i] -= step * r.grad[i];
+            gPrev = r.gradNorm;
+        }
+        return z;
+    };
+    auto ode = smallOde(16);
+    CHECK(run(ode, kZ0, 0.04) == run(ode, kZ0, 0.04));
+    problems::Laplace2D::Options lo;
+    lo.M = 16;
+    problems::Laplace2D lap(lo);
+    CHECK(run(lap, {0.5, 1.0, 0.25}, 0.02) == run(lap, {0.5, 1.0, 0.25}, 0.02));
+}

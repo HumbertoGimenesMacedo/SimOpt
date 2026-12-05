@@ -270,6 +270,8 @@ SolveReport Laplace2D::solveState(const Vec& z, const SolveControl& ctl, Workspa
         line.solveBatchedAccumulate(F + P_ + 1, M_, P_, U + P_ + 1, P_);
     }
     rep.iters = n;
+    // per node: residual pass 10 + column Thomas 5 (every pass); row Thomas + accumulate 6
+    rep.work = double(M_) * M_ * (15.0 * double(n + 1) + 6.0 * double(n));
     rep.seconds = sw.seconds();
     ws.hasState = rep.usable();
     ws.hasAdjoint = false;
@@ -321,7 +323,14 @@ SolveReport Laplace2D::solveAdjoint(const Vec& /*z*/, const SolveControl& ctl, W
             zc[P - 1] = vc[P - 1] - zc[M];
         }
     };
-    SolveReport rep = linalg::gmres(applyA, applyP, ws.b.data(), ws.psi.data(), n, opt_.restart, ctl, ws.gmres);
+    // cost per application: A^T 5 flops per unknown; P: update 2 + one Thomas solve per column.
+    // That solve is a serial recurrence (each row waits for the previous one, ~4 dependent
+    // operations of latency ~4 cycles), unlike the ADI sweeps, which interleave independent lines:
+    // it is charged 15 per row instead of its 5 flops (fitted once against wall-clock time, M = 32
+    // and 64; the split it gives matches cost_split = "measured" within a few percent)
+    const linalg::GmresCost cost{5.0 * n, 17.0 * M * M + 2.0 * M};
+    SolveReport rep =
+        linalg::gmres(applyA, applyP, ws.b.data(), ws.psi.data(), n, opt_.restart, ctl, ws.gmres, cost);
     ws.hasAdjoint = rep.usable();
     return rep;
 }

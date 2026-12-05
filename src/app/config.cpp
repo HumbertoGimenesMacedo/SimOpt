@@ -116,10 +116,10 @@ json presetDefaults(const std::string& preset, const std::string& problem, const
         const bool ode = problem == "ode";
         if (method == "igd")
             c["oracle"]["gamma"] = {{"type", "certified"}, {"zeta_safety", ode ? 0.15 : 0.3},
-                                    {"cost_split", "measured"}, {"max_inflation", 0.3}};
+                                    {"cost_split", "work"}, {"max_inflation", 0.3}};
         if (method == "ibfgs") {
             c["oracle"]["gamma"] = {{"type", "certified"}, {"zeta_safety", ode ? 0.1 : 0.5},
-                                    {"cost_split", "measured"}, {"max_inflation", 0.3}};
+                                    {"cost_split", "work"}, {"max_inflation", 0.3}};
             c["direction"]["h8"]["c1p"] = ode ? 0.8 : 0.2;
             c["direction"]["curvature"] = "skip_if_not_positive";  // E05, E05c
             c["direction"]["h0"] = "identity";

@@ -27,6 +27,7 @@ struct OracleStats {
     double tauR = kNaN, tauPsi = kNaN;          ///< last tolerances requested
     double gamma1 = kNaN, gamma2 = kNaN;
     double stateSeconds = 0.0, adjointSeconds = 0.0, seconds = 0.0;
+    double stateWork = 0.0, adjointWork = 0.0;  ///< flops (SolveReport::work)
     int probeGradients = 0;                     ///< extra gradients spent by a calibrating controller
     double probeSeconds = 0.0;
 };

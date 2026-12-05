@@ -125,6 +125,7 @@ void ArteaOracle::evaluateInto(const OracleRequest& req, OracleResult& out) {
         ++st.stateSolves;
         st.stateIters += rs.iters;
         st.stateSeconds += rs.seconds;
+        st.stateWork += rs.work;
         st.stateResidual = rs.residual;
         st.tauR = tauR;
         if (!rs.usable()) { out.ok = false; break; }
@@ -137,6 +138,7 @@ void ArteaOracle::evaluateInto(const OracleRequest& req, OracleResult& out) {
             ++st.adjointSolves;
             st.adjointIters += ra.iters;
             st.adjointSeconds += ra.seconds;
+            st.adjointWork += ra.work;
             st.adjointResidual = ra.residual;
             st.tauPsi = tauPsi;
             if (!ra.usable()) { out.ok = false; break; }
@@ -183,6 +185,8 @@ void FixedToleranceOracle::evaluateInto(const OracleRequest& req, OracleResult& 
     st.adjointIters = ra.iters;
     st.stateSeconds = rs.seconds;
     st.adjointSeconds = ra.seconds;
+    st.stateWork = rs.work;
+    st.adjointWork = ra.work;
     st.stateResidual = rs.residual;
     st.adjointResidual = ra.residual;
     st.tauR = tauR_;

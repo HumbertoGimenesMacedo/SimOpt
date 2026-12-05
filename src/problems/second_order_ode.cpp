@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
 #include <sstream>
 
 namespace simopt::problems {
@@ -20,10 +21,14 @@ struct OdeWorkspace final : Workspace {
     Vec d;        ///< adjoint right-hand side dF/du (interior)
     Vec c;        ///< SOR correction scratch
     double psiLeft = 0.0, psiRight = 0.0;  ///< adjoint at the Dirichlet rows
+    /// SOR relaxation of the last (z0, z1, z2): ARTEA solves the state and the adjoint, often
+    /// several times, at the same z, and omega (eq. 2.48) needs a square root
+    double omega = 1.0, oz0 = std::numeric_limits<double>::quiet_NaN(), oz1 = oz0, oz2 = oz0;
     bool hasState = false, hasAdjoint = false;
 };
 
 OdeWorkspace& cast(Workspace& w) { return static_cast<OdeWorkspace&>(w); }
+
 const OdeWorkspace& cast(const Workspace& w) { return static_cast<const OdeWorkspace&>(w); }
 
 std::string fmtVec(const Vec& v) {
@@ -76,6 +81,17 @@ SecondOrderOde::Coeffs SecondOrderOde::coeffs(const Vec& z) const {
     return {a - b, z[2] - 2.0 * a, a + b};
 }
 
+double SecondOrderOde::cachedRelaxation(const Vec& z, Workspace& w) const {
+    auto& ws = cast(w);
+    if (z[0] != ws.oz0 || z[1] != ws.oz1 || z[2] != ws.oz2) {
+        ws.omega = relaxation(z);
+        ws.oz0 = z[0];
+        ws.oz1 = z[1];
+        ws.oz2 = z[2];
+    }
+    return ws.omega;
+}
+
 double SecondOrderOde::relaxation(const Vec& z) const {
     const Coeffs k = coeffs(z);
     double rho2;
@@ -111,7 +127,7 @@ SolveReport SecondOrderOde::solveState(const Vec& z, const SolveControl& ctl, Wo
     for (int j = 1; j <= M_; ++j) ws.f[j] = z[3] + z[4] * x_[j] + z[5] * x2_[j];
 
     const Coeffs k = coeffs(z);
-    SolveReport rep = linalg::sorTridiagonal(k.a, k.b, k.c, relaxation(z), ws.f.data(), u.data(),
+    SolveReport rep = linalg::sorTridiagonal(k.a, k.b, k.c, cachedRelaxation(z, w), ws.f.data(), u.data(),
                                              ws.c.data(), M_, ctl, opt_.sor);
     ws.hasState = rep.usable();
     ws.hasAdjoint = false;
@@ -139,7 +155,7 @@ SolveReport SecondOrderOde::solveAdjoint(const Vec& z, const SolveControl& ctl, 
 
     const Coeffs k = coeffs(z);
     // A^T: sub-diagonal c, diagonal b, super-diagonal a (same spectrum, same omega)
-    SolveReport rep = linalg::sorTridiagonal(k.c, k.b, k.a, relaxation(z), ws.d.data(), y.data(),
+    SolveReport rep = linalg::sorTridiagonal(k.c, k.b, k.a, cachedRelaxation(z, w), ws.d.data(), y.data(),
                                              ws.c.data(), M_, ctl, opt_.sor);
     ws.psiLeft = dLeft - k.a * y[1];
     ws.psiRight = dRight - k.c * y[M_];
@@ -396,6 +412,7 @@ std::optional<ErrorConstants> SecondOrderOde::errorConstants(const Vec& z) const
                         std::sqrt(dot(psi, psi)), c.adjoint, c.state, c.gradNorm, std::sqrt(n1), std::sqrt(nx),
                         std::sqrt(nx2), invDx2_, inv2Dx_, nG, nH};
         c.near = [an](const Vec& zn) -> std::optional<ErrorConstants> {
+            const auto sq = [](double v) { return v * v; };
             const double ta = zn[0] * an.invDx2, tb = zn[1] * an.inv2Dx;
             const double a = ta - tb, b = zn[2] - 2.0 * ta, cc = ta + tb;
             const double da = a - an.kc.a, dc = cc - an.kc.c;
@@ -405,7 +422,7 @@ std::optional<ErrorConstants> SecondOrderOde::errorConstants(const Vec& z) const
             const double dz6 = std::abs(zn[6] - an.zc[6]), dz7 = std::abs(zn[7] - an.zc[7]);
             const double df = std::abs(zn[3] - an.zc[3]) * an.n1 + std::abs(zn[4] - an.zc[4]) * an.nx +
                               std::abs(zn[5] - an.zc[5]) * an.nx2 +
-                              std::hypot(a * zn[6] - an.kc.a * an.zc[6], cc * zn[7] - an.kc.c * an.zc[7]);
+                              std::sqrt(sq(a * zn[6] - an.kc.a * an.zc[6]) + sq(cc * zn[7] - an.kc.c * an.zc[7]));
             const double W = df + delta * an.nU;
             const double du = ah * W;
             const double bnd = kap * (dz6 * an.c1n + dz7 * an.cMn);  // ||A^-1 (dz6 e_1 + dz7 e_M)|| bound

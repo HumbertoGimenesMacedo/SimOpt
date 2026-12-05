@@ -69,6 +69,7 @@ SolveReport sorTridiagonal(double sub, double diag, double sup, double omega, co
         }
         ++applied;  // the pending c is applied at the start of the next pass
     }
+    rep.work = 12.0 * M * double(applied + 1);  // per pass: apply c, L (6), ||L||^2 (2), c (3)
     rep.seconds = sw.seconds();
     return rep;
 }

@@ -62,6 +62,8 @@ public:
     double relaxation(const Vec& z) const;
 
 private:
+    /// relaxation(z), cached in the workspace for repeated solves at the same z
+    double cachedRelaxation(const Vec& z, Workspace& w) const;
     struct Coeffs {
         double a, b, c;  // sub, diag, super of T_M(a, b, c), eq. (2.33)
     };
