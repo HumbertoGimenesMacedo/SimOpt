@@ -180,3 +180,37 @@ re-estimated), 0.9 with scheduled re-estimation otherwise, a 10 % margin for the
 Removing the ceiling `τ ≤ τ₀` of Alg. 7 changes nothing measurable: IGD produces the same
 iterates (ODE 0.83–0.92 s, Laplace 0.49–0.55 s, noise), IBFGS within its path noise. The ceiling
 of Alg. 7 is kept.
+
+## Validation: `thesis` vs `recommended`
+
+`experiments/validate.py` runs both presets for every method, problem and M ∈ {32, 64} with
+`ε = 10⁻⁶` (same code, same machine; figures in `docs/figures/`). `‖∇F‖` is the exact gradient
+norm at the final point.
+
+![speedup](figures/speedup.png)
+
+| problem | M | method | thesis s | recommended s | speed-up | thesis ‖∇F‖ | recommended ‖∇F‖ |
+|---|---|---|---|---|---|---|---|
+| ODE | 32 | GD | 9.87 | 3.60 | 2.7× | 1.00e-6 | 1.00e-6 |
+| ODE | 32 | IGD | 4.64 | 0.85 | 5.5× | **1.77e-6** | 1.00e-6 |
+| ODE | 32 | IBFGS | 2.56 | 0.43 | 5.9× | 1.00e-6 | 1.00e-6 |
+| ODE | 64 | GD | 93.0 | 23.6 | 3.9× | 1.00e-6 | 1.00e-6 |
+| ODE | 64 | IGD | 51.2 | 5.54 | 9.2× | **2.12e-6** | 1.00e-6 |
+| ODE | 64 | IBFGS | 119 | 4.42 | 27× | 1.00e-6 | 1.00e-6 |
+| Laplace | 32 | GD | 4.01 | 2.40 | 1.7× | 9.99e-7 | 1.00e-6 |
+| Laplace | 32 | IGD | 0.60 | 0.46 | 1.3× | **1.48e-6** | 9.99e-7 |
+| Laplace | 32 | IBFGS | 0.20 | 0.50 | 0.4× | 9.86e-7 | 1.00e-6 |
+| Laplace | 64 | GD | 57.8 | 28.4 | 2.0× | 9.99e-7 | 9.99e-7 |
+| Laplace | 64 | IGD | 6.18 | 4.87 | 1.3× | **1.34e-6** | 9.97e-7 |
+| Laplace | 64 | IBFGS | 1.34 | 4.20 | 0.3× | 9.92e-7 | 9.99e-7 |
+
+* Every `recommended` run ends at `‖∇F‖ = 10⁻⁶` to within 0.3 % (H.12 holds, so the test on `g̃`
+  is a test on `∇F`); the thesis IGD runs stop at `‖∇F‖` = 1.3–2.1·10⁻⁶.
+* The one case the `recommended` preset loses is IBFGS on Laplace (2.5–3× slower). The thesis
+  run uses `t = 0.0267 ≈ 1.44/L` with `c1' = 10⁻³`, about 700 times the step H.13 admits for that
+  `c1'` (≈ `2·10⁻³/L`), and lets BFGS take directions almost orthogonal to `−g̃`, which on this
+  quadratic problem are close to Newton directions. Under H.8 + H.13 the step is at most
+  `2 c1'/L`, so wide-angle directions (small `c1'`) come with proportionally small steps; the
+  `recommended` preset stays inside the theory and pays for it here. Running outside the
+  hypotheses remains possible with explicit settings (or `preset = thesis`), but then Theorem 6.9
+  does not cover the run.
