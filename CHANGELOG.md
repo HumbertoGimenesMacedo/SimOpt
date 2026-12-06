@@ -3,7 +3,7 @@
 All notable changes to SimOpt. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project uses [semantic versioning](https://semver.org/).
 
-## [2.0.0] — unreleased
+## [2.0.0] — 2026-12-05
 
 A complete rewrite, consistent with the thesis and the article. The methods are unchanged.
 
@@ -32,4 +32,4 @@ A complete rewrite, consistent with the thesis and the article. The methods are 
 
 The code used to produce the results of the thesis, kept for reference in [`legacy/`](legacy).
 
-[2.0.0]: https://github.com/HumbertoGimenesMacedo/sim-opt/commits/main
+[2.0.0]: https://github.com/HumbertoGimenesMacedo/sim-opt/releases/tag/v2.0.0
