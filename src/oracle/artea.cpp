@@ -6,6 +6,12 @@
 
 namespace simopt::oracle {
 
+namespace {
+/// Cost of a solve for the work-based error split: the solver's flop count, or its iteration
+/// count when the solver does not report work (user problems may leave SolveReport::work at 0).
+double workOf(const SolveReport& r) { return r.work > 0 ? r.work : static_cast<double>(r.iters); }
+}  // namespace
+
 // ---------------------------------------------------------------- tolerance controllers
 
 FixedGamma::FixedGamma(double g1, double g2) : g1_(g1), g2_(g2) {
@@ -121,7 +127,7 @@ void ArteaOracle::evaluateInto(const OracleRequest& req, OracleResult& out) {
         ++st.stateSolves;
         st.stateIters += rs.iters;
         st.stateSeconds += rs.seconds;
-        st.stateWork += rs.work;
+        st.stateWork += workOf(rs);
         st.stateResidual = rs.residual;
         st.tauR = tauR;
         if (!rs.usable()) { out.ok = false; break; }
@@ -134,7 +140,7 @@ void ArteaOracle::evaluateInto(const OracleRequest& req, OracleResult& out) {
             ++st.adjointSolves;
             st.adjointIters += ra.iters;
             st.adjointSeconds += ra.seconds;
-            st.adjointWork += ra.work;
+            st.adjointWork += workOf(ra);
             st.adjointResidual = ra.residual;
             st.tauPsi = tauPsi;
             if (!ra.usable()) { out.ok = false; break; }
@@ -181,8 +187,8 @@ void FixedToleranceOracle::evaluateInto(const OracleRequest& req, OracleResult& 
     st.adjointIters = ra.iters;
     st.stateSeconds = rs.seconds;
     st.adjointSeconds = ra.seconds;
-    st.stateWork = rs.work;
-    st.adjointWork = ra.work;
+    st.stateWork = workOf(rs);
+    st.adjointWork = workOf(ra);
     st.stateResidual = rs.residual;
     st.adjointResidual = ra.residual;
     st.tauR = tauR_;

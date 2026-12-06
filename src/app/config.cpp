@@ -59,7 +59,7 @@ const KeySet& sectionKeys(const std::string& section, const std::string& variant
         {"h8", {"c1p", "c2p", "length", "test", "c3"}},
         // *_value: resolved values written back by build(), so a run's own config can be re-run
         {"step", {"type", "t", "b", "theta", "adapt", "lipschitz", "zeta", "theta_value", "adapt_value",
-                  "zeta_value", "factor_value", "t_value"}},
+                  "zeta_value", "factor_value", "t_value", "check_admissible"}},
         {"stop", {"grad_tol", "max_iters", "max_time", "divergence_factor", "stop_if_not_certified"}},
         {"output", {"dir", "iterations", "every", "fields", "reference_gradient", "check_h12_every", "snapshots"}},
     };

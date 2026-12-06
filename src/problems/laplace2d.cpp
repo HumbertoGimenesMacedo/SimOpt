@@ -16,27 +16,6 @@ namespace simopt::problems {
 
 namespace {
 
-struct LaplaceWorkspace final : Workspace {
-    LaplaceWorkspace(int M, int P)
-        : U(static_cast<std::size_t>(P) * P, 0.0),
-          F(static_cast<std::size_t>(P) * P, 0.0),
-          psi(static_cast<std::size_t>(M) * P, 0.0),
-          b(static_cast<std::size_t>(M) * P, 0.0),
-          dEdge(P, 0.0),
-          zeros(P, 0.0) {}
-    Vec U;      ///< state, column-major P x P, column index = x index
-    Vec F;      ///< AF1 intermediate field
-    Vec psi;    ///< adjoint on the interior columns (all P rows of each)
-    Vec b;      ///< adjoint right-hand side on the interior columns
-    Vec dEdge;  ///< dF/du on the x = 1 column
-    Vec zeros;  ///< neighbour of the first/last block
-    linalg::GmresWorkspace gmres;
-    bool hasState = false, hasAdjoint = false;
-};
-
-LaplaceWorkspace& cast(Workspace& w) { return static_cast<LaplaceWorkspace&>(w); }
-const LaplaceWorkspace& cast(const Workspace& w) { return static_cast<const LaplaceWorkspace&>(w); }
-
 double poly(const Vec& z, double y) {  // Horner, as the original code
     double v = 0.0;
     for (int k = static_cast<int>(z.size()) - 1; k >= 0; --k) v = v * y + z[k];
@@ -191,13 +170,10 @@ void Laplace2D::buildSamples() {
     }
 }
 
-std::unique_ptr<Workspace> Laplace2D::makeWorkspace() const {
-    return std::make_unique<LaplaceWorkspace>(M_, P_);
-}
+Laplace2D::State Laplace2D::makeState() const { return State(M_, P_); }
 
-SolveReport Laplace2D::solveState(const Vec& z, const SolveControl& ctl, Workspace& w) const {
+SolveReport Laplace2D::solveState(const Vec& z, const SolveControl& ctl, State& ws) const {
     Stopwatch sw;
-    auto& ws = cast(w);
     double* U = ws.U.data();
     double* F = ws.F.data();
     if (!(ws.hasState && opt_.stateGuess == InitialGuess::Previous)) std::fill(ws.U.begin(), ws.U.end(), 0.0);
@@ -276,8 +252,7 @@ SolveReport Laplace2D::solveState(const Vec& z, const SolveControl& ctl, Workspa
     return rep;
 }
 
-SolveReport Laplace2D::solveAdjoint(const Vec& /*z*/, const SolveControl& ctl, Workspace& w) const {
-    auto& ws = cast(w);
+SolveReport Laplace2D::solveAdjoint(const Vec& /*z*/, const SolveControl& ctl, State& ws) const {
     const int M = M_, P = P_;
     const int n = M * P;
     std::fill(ws.b.begin(), ws.b.end(), 0.0);
@@ -333,8 +308,7 @@ SolveReport Laplace2D::solveAdjoint(const Vec& /*z*/, const SolveControl& ctl, W
     return rep;
 }
 
-void Laplace2D::reducedGradient(const Vec& /*z*/, const Workspace& w, Vec& g) const {
-    const auto& ws = cast(w);
+void Laplace2D::gradient(const Vec& /*z*/, const State& ws, Vec& g) const {
     // Only the x = 1 boundary rows of R depend on z: R = u - f(y; z) there, so
     // grad_d = sum_k (k h)^d psi_{M+1,k}, with psi_{M+1,k} = dF/du_{M+1,k} - [1<=k<=M] psi_{M,k}.
     g.assign(designDim(), 0.0);
@@ -350,8 +324,7 @@ void Laplace2D::reducedGradient(const Vec& /*z*/, const Workspace& w, Vec& g) co
     }
 }
 
-double Laplace2D::objective(const Vec& /*z*/, const Workspace& w) const {
-    const auto& ws = cast(w);
+double Laplace2D::objective(const Vec& /*z*/, const State& ws) const {
     double f = 0.0;
     for (std::size_t i = 0; i < I_.size(); ++i) {
         const double e = ws.U[I_[i]] - uStar_[i];
@@ -360,8 +333,7 @@ double Laplace2D::objective(const Vec& /*z*/, const Workspace& w) const {
     return f;
 }
 
-void Laplace2D::resetWarmStart(Workspace& w, Equation eq) const {
-    auto& ws = cast(w);
+void Laplace2D::resetWarmStart(State& ws, Equation eq) const {
     if (eq == Equation::State) {
         std::fill(ws.U.begin(), ws.U.end(), 0.0);
         ws.hasState = false;
@@ -371,13 +343,13 @@ void Laplace2D::resetWarmStart(Workspace& w, Equation eq) const {
     ws.hasAdjoint = false;
 }
 
-Field Laplace2D::stateField(const Workspace& w) const {
+Field Laplace2D::stateField(const State& ws) const {
     Field fld;
     fld.name = "u";
     fld.rows = P_;
     fld.cols = P_;
     for (int j = 0; j < P_; ++j) fld.x.push_back(j * h_);
-    fld.values = cast(w).U;
+    fld.values = ws.U;
     return fld;
 }
 
@@ -444,3 +416,6 @@ double Laplace2D::analyticalSolution(const Vec& z, double x, double y) {
 }
 
 }  // namespace simopt::problems
+
+#include "simopt/reduced_problem.hpp"
+static_assert(simopt::ReducedProblem<simopt::problems::Laplace2D>);

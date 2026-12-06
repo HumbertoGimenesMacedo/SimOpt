@@ -105,7 +105,8 @@ add_library(simopt_core
   src/oracle/certified_gamma.cpp
   src/oracle/curvature.cpp
   src/optim/direction.cpp
-  src/optim/igdmd.cpp)
+  src/optim/igdmd.cpp
+  src/api/minimize.cpp)
 add_library(SimOpt::core ALIAS simopt_core)
 target_include_directories(simopt_core PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
