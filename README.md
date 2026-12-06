@@ -10,7 +10,8 @@
 [![C++20](https://img.shields.io/badge/C%2B%2B-20-009E73.svg)](CMakeLists.txt)
 [![CMake](https://img.shields.io/badge/build-CMake%20%E2%89%A5%203.21-555555.svg)](CMakePresets.json)
 [![Tests](https://img.shields.io/badge/tests-Catch2%20%C2%B7%20theory%20invariants-D55E00.svg)](tests)
-[![Cite](https://img.shields.io/badge/cite-thesis%20%26%20JCAM-CC79A7.svg)](#citing-simopt)
+[![Article](https://img.shields.io/badge/DOI-10.1007%2Fs40314--026--03794--2-CC79A7.svg)](https://doi.org/10.1007/s40314-026-03794-2)
+[![Cite](https://img.shields.io/badge/cite-thesis%20%26%20article-CC79A7.svg)](#citing-simopt)
 
 <table>
 <tr>
@@ -32,8 +33,10 @@ SimOpt solves parameter-estimation problems constrained by differential equation
 as the current iterate needs, and the descent method is designed to tolerate exactly that error.
 It implements the methods of the doctoral thesis *Métodos inexatos de primeira ordem com direções
 gerais em otimização restrita por equações diferenciais* (TD008/2026, ITA/UNIFESP), whose central
-ideas are also published in the *Journal of Computational and Applied Mathematics*
-([citation](#citing-simopt)).
+ideas are published, open access, in *Computational and Applied Mathematics*:
+H. G. Macedo and L. F. Bueno, [*An inexact first-order descent method with general directions:
+theory and applications to DE-constrained optimization*](https://doi.org/10.1007/s40314-026-03794-2),
+Comp. Appl. Math. **45**, 413 (2026) ([citation](#citing-simopt)).
 
 ## Highlights
 
@@ -270,9 +273,22 @@ Details: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## Citing SimOpt
 
-If SimOpt is useful in your work, please cite the thesis that defines the methods and the article
-in the *Journal of Computational and Applied Mathematics*. GitHub's **Cite this repository**
-button (from [`CITATION.cff`](CITATION.cff)) gives both.
+If SimOpt is useful in your work, please cite the article and the thesis that define the methods.
+GitHub's **Cite this repository** button (from [`CITATION.cff`](CITATION.cff)) gives the article.
+
+```bibtex
+@article{MacedoBueno2026,
+  author  = {Macedo, Humberto Gimenes and Bueno, Lu{\'\i}s Felipe},
+  title   = {An inexact first-order descent method with general directions: theory and
+             applications to {DE}-constrained optimization},
+  journal = {Computational and Applied Mathematics},
+  volume  = {45},
+  number  = {10},
+  pages   = {413},
+  year    = {2026},
+  doi     = {10.1007/s40314-026-03794-2}
+}
+```
 
 ```bibtex
 @phdthesis{Macedo2026SimOpt,
@@ -284,17 +300,6 @@ button (from [`CITATION.cff`](CITATION.cff)) gives both.
   address = {S{\~a}o Jos{\'e} dos Campos, Brazil},
   year   = {2026},
   type   = {Tese de Doutorado (TD008/2026)}
-}
-```
-
-<!-- JCAM-REFERENCE: replace with the published reference (title, volume, article number, DOI). -->
-```bibtex
-@article{MacedoBueno2025JCAM,
-  author  = {Macedo, Humberto Gimenes and Bueno, Luis Felipe},
-  title   = {TITLE},
-  journal = {Journal of Computational and Applied Mathematics},
-  year    = {2025},
-  doi     = {DOI}
 }
 ```
 

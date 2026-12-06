@@ -1,12 +1,14 @@
 cff-version: 1.2.0
 message: >-
-  If you use SimOpt in academic work, please cite the doctoral thesis below,
-  which defines the ARTEA oracle and the IGDM-D framework implemented here.
+  If you use SimOpt in academic work, please cite the article below and the
+  doctoral thesis listed in references, which define the ARTEA oracle and the
+  IGDM-D framework implemented here.
 title: "SimOpt: inexact first-order methods for PDE/ODE-constrained optimization"
 type: software
 authors:
   - family-names: Macedo
     given-names: Humberto Gimenes
+    orcid: "https://orcid.org/0000-0002-0858-6283"
 license: MIT
 repository-code: "https://github.com/HumbertoGimenesMacedo/SimOpt"
 keywords:
@@ -16,20 +18,45 @@ keywords:
   - BFGS
   - error propagation
 preferred-citation:
-  type: thesis
-  thesis-type: "Doctoral thesis (Tese de Doutorado), Pesquisa Operacional"
+  type: article
   title: >-
-    Métodos inexatos de primeira ordem com direções gerais em otimização
-    restrita por equações diferenciais: análise de convergência e de
-    propagação de erro
+    An inexact first-order descent method with general directions: theory and
+    applications to DE-constrained optimization
   authors:
     - family-names: Macedo
       given-names: Humberto Gimenes
-  institution:
-    name: "Instituto Tecnológico de Aeronáutica (ITA) and Universidade Federal de São Paulo (UNIFESP)"
-    city: "São José dos Campos"
-    country: BR
+      orcid: "https://orcid.org/0000-0002-0858-6283"
+    - family-names: Bueno
+      given-names: Luís Felipe
+      orcid: "https://orcid.org/0000-0002-8820-6606"
+  journal: Computational and Applied Mathematics
+  publisher:
+    name: Springer
+  volume: 45
+  issue: 10
+  start: 413
   year: 2026
-  number: "TD008/2026"
-  pages: 243
-  language: por
+  month: 5
+  doi: "10.1007/s40314-026-03794-2"
+  url: "https://doi.org/10.1007/s40314-026-03794-2"
+  license: CC-BY-4.0
+references:
+  - type: thesis
+    thesis-type: "Doctoral thesis (Tese de Doutorado), Pesquisa Operacional"
+    title: >-
+      Métodos inexatos de primeira ordem com direções gerais em otimização
+      restrita por equações diferenciais: análise de convergência e de
+      propagação de erro
+    authors:
+      - family-names: Macedo
+        given-names: Humberto Gimenes
+        orcid: "https://orcid.org/0000-0002-0858-6283"
+    institution:
+      name: "Instituto Tecnológico de Aeronáutica (ITA) and Universidade Federal de São Paulo (UNIFESP)"
+      city: "São José dos Campos"
+      country: BR
+    year: 2026
+    number: "TD008/2026"
+    pages: 243
+    languages:
+      - por
