@@ -240,7 +240,7 @@ A tese já diz qual γ garante a H.12: `γ1 ≤ ζ/(2D_R)` e `γ2 ≤ ζ/(2D_ψ)
    - um gradiente com o estado apertado e o adjunto frouxo, que dá `D̂_ψ = ‖g − g*‖ / ‖r‖`.
 
    Isso mede o **erro real** do gradiente, não um limitante. Custo: cerca de 3 gradientes por sonda.
-4. **Quando sondar:** em k = 0 e depois em k = K, 2K, 4K… (intervalos geométricos, custo total O(log k)). Sondar também quando há sinal de problema: taxa de trocas para −ĝ subindo, ou ‖g̃‖ deixando de cair.
+4. **Quando sondar:** em k = 0 e depois em k = K, 2K, 4K… (intervalos geométricos, custo total O(log k)). Sondar também quando há sinal de problema: taxa de trocas para −ĝ subindo, ou ‖∇̄F̃‖ deixando de cair.
 5. **Robustez:** D̂ = máximo das últimas sondas × 2 (conservador, porque cada sonda vê só uma direção de erro), γ limitado a `[γ_min, γ_max]` e variação limitada por sonda (no máximo 10× por vez), para não oscilar.
 6. **Sem sonda, sem chute cego:** se o usuário desligar as sondas, cai no `FixedGamma` com os valores da tese.
 
@@ -428,14 +428,14 @@ CLI: `simopt-fig reproduce --all --lang pt --target thesis` ou `--target elsevie
 - **Tipografia da tese**: texto em LaTeX (`text.usetex`) ou mathtext com a mesma fonte do documento; corpo 8–9 pt no tamanho final, sem redimensionar no LaTeX (a figura nasce na largura exata da coluna).
 - **Cores**: paleta categórica acessível a daltônicos (Okabe–Ito) com **marcador e tracejado redundantes**, legível em impressão P&B. Campos e heatmaps em mapas perceptualmente uniformes (`cividis`/`viridis`; divergente centrado em zero para erros).
 - **Estatística honesta**: tempos com repetições mostram mediana e faixa interquartil (banda ou barras), nunca uma execução isolada. Reduções percentuais com intervalo de confiança.
-- **Eixos**: log onde a grandeza varia por ordens de grandeza (‖∇F‖, resíduos, tolerâncias), com ticks menores; unidades e símbolos iguais aos da tese (`τ_R`, `γ_1`, `‖∇̃F(z_k)‖₂`).
+- **Eixos**: log onde a grandeza varia por ordens de grandeza (‖∇F‖, resíduos, tolerâncias), com ticks menores; unidades e símbolos iguais aos da tese (`τ_R`, `γ_1`, `‖∇̄F̃(z_k)‖₂`).
 - **Layout**: `constrained_layout`, painéis rotulados (a), (b)…, legenda fora da área de dados quando possível, sem título dentro da figura (o título é a legenda do LaTeX).
 - **Reprodutibilidade**: toda figura grava ao lado um `.json` com os runs de origem (hash da config e commit). `make figures` regenera tudo a partir de `runs/`. Testes de fumaça garantem que cada figura gera sem erro.
 
 ### 8.4 Tipos de figura previstos
 | Figura | Uso |
 |---|---|
-| Convergência `‖∇̃F‖` × iteração e × tempo | comparação GD/IGD/IBFGS |
+| Convergência `‖∇̄F̃‖` × iteração e × tempo | comparação GD/IGD/IBFGS |
 | Tempo × M com bandas, e redução percentual | Figs. 7.3, 7.4, 7.8, 7.10 |
 | Mapa (γ1, γ2) de convergência/tempo | Fig. 7.1 |
 | Tolerâncias τR, τψ e resíduos ao longo das iterações | diagnóstico do ARTEA |
@@ -610,7 +610,7 @@ Critérios, nesta ordem: (1) não alterar método nem teoria; (2) desempenho; (3
 * `CalibratedGamma` corrige a escala de D com o erro medido no próprio run (realimentação), mas
   ainda estima D: H.12 falha em parte das iterações (E08). Por isso o padrão passou a ser o
   `CertifiedGamma` (`oracle/certified_gamma`): o problema fornece as constantes exatas da cota do
-  erro (`Problem::errorConstants`), com `‖g̃ − ∇F‖ ≤ D_R‖R‖ + D_ψ‖r‖` para quaisquer resíduos, e
+  erro (`Problem::errorConstants`), com `‖∇̄F̃ − ∇F‖ ≤ D_R‖R‖ + D_ψ‖r‖` para quaisquer resíduos, e
   γ = ẑ·w/D com ẑ = ζ/(1+ζ) faz H.12 valer em toda iteração certificada. No Laplace as constantes
   independem de z (calculadas uma vez); na EDO dependem de z e, entre recálculos, são majoradas por
   cotas de perturbação rigorosas (`ErrorConstants::near`). Ver `docs/PARAMETERS.md`, E09–E09d.

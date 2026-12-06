@@ -50,7 +50,7 @@ XLABEL = {"iterations": "Iteration $k + 1$", "time": "Wall time (s)", "solves": 
 def convergence(runs, x: str = "iterations", y: str = "grad_norm", tol: float | None = None,
                 width="single", ax=None):
     """Inexact gradient norm (or objective) vs iterations / wall time / state solves, log-log."""
-    ylabel = {"grad_norm": GRAD_LABEL, "objective": r"$F(z_k)$"}[y]
+    ylabel = {"grad_norm": GRAD_LABEL, "objective": style.OBJECTIVE}[y]
     fig, ax = (ax.figure, ax) if ax is not None else style.figure(width)
     drawn = 0
     for i, r in enumerate(runs):
@@ -130,23 +130,25 @@ def tolerances(run, width="single"):
     it = run.iterations
     fig, axes = style.figure(width, aspect=1.25, nrows=3, sharex=True)
     k = it["k"].to_numpy(float) + 1.0
-    for ax, tau, res, name, ci in ((axes[0], "tau_R", "state_residual", "State", 0),
-                                   (axes[1], "tau_psi", "adjoint_residual", "Adjoint", 5)):
+    for ax, tau, res, name, ci, sym in (
+            (axes[0], "tau_R", "state_residual", "State equation", 0, (r"\tau_{R,k}", r"R_k")),
+            (axes[1], "tau_psi", "adjoint_residual", "Adjoint equation", 5, (r"\tau_{\psi,k}", r"r_{\psi,k}"))):
         ax.plot(k, it[tau], color=style.INK_MUTED, linestyle=(0, (3, 2)), linewidth=0.8,
-                label=r"tolerance $\tau$")
-        ax.plot(k, it[res], color=style.PALETTE[ci], linewidth=1.0, label="residual")
+                label=rf"tolerance ${sym[0]}$")
+        ax.plot(k, it[res], color=style.PALETTE[ci], linewidth=1.0,
+                label=rf"residual $\left\|{sym[1]}\right\|_2$")
         ax.set_yscale("log")
         _log_axis(ax, numticks=5)
-        ax.set_ylabel(f"{name}\nresidual")
-    axes[0].legend(loc="upper right", ncol=2, fontsize="x-small")
+        ax.set_ylabel(name)
+        ax.legend(loc="upper right", ncol=2, fontsize="x-small")
     if "gamma1" in it and it["gamma1"].notna().any():
-        axes[2].plot(k, it["gamma1"], color=style.PALETTE[0], linewidth=1.0, label=r"$\gamma_1$ (state)")
+        axes[2].plot(k, it["gamma1"], color=style.PALETTE[0], linewidth=1.0, label=r"$\gamma_{1,k}$ (state)")
         axes[2].plot(k, it["gamma2"], color=style.PALETTE[5], linewidth=1.0, linestyle="--",
-                     label=r"$\gamma_2$ (adjoint)")
+                     label=r"$\gamma_{2,k}$ (adjoint)")
         axes[2].set_yscale("log")
         _log_axis(axes[2], numticks=5)
         axes[2].legend(loc="best", ncol=2, fontsize="x-small")
-    axes[2].set_ylabel(r"$\gamma$")
+    axes[2].set_ylabel(r"Error budget $\gamma_{i,k}$")
     axes[2].set_xscale("log")
     axes[2].set_xlabel(XLABEL["iterations"])
     return fig
@@ -200,13 +202,13 @@ def solution(run, width="single"):
         raise ValueError(f"{run.path}: no field_u.csv (output.fields was false)")
     if not f.is_2d:
         fig, ax = style.figure(width)
-        ax.plot(f.x, f.values, color=style.PALETTE[0], label="Optimized state $u(x; z^*)$")
+        ax.plot(f.x, f.values, color=style.PALETTE[0], label=r"optimized state $u(x; \mathbf{z}^*)$")
         if m is not None:
             ax.plot(m["x"], m["target"], linestyle="none", marker="o", markersize=4,
                     markerfacecolor="white", markeredgecolor=style.PALETTE[1], markeredgewidth=1.0,
-                    label="Measurements $u^*$")
+                    label=r"measurements $u^*_i$")
         ax.set_xlabel("$x$")
-        ax.set_ylabel("$u$")
+        ax.set_ylabel(r"$u(x; \mathbf{z}^*)$")
         ax.legend(loc="best")
         return fig
     fig, ax = style.figure(width, aspect=0.86)
@@ -222,7 +224,7 @@ def solution(run, width="single"):
             ax.add_patch(Rectangle((x0, y0), min(x + h / 2, 1.0) - x0, min(y + h / 2, 1.0) - y0,
                                    facecolor=pcm.cmap(pcm.norm(t)), edgecolor="white", linewidth=0.4))
         ax.plot([], [], marker="s", linestyle="none", markerfacecolor="none", markeredgecolor=style.INK,
-                label="Measured nodes (filled with $u^*$)")
+                label=r"measured nodes (filled with $u^*_i$)")
     ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=1)
     ax.set_aspect("equal")
     ax.set_xlim(0, 1)
@@ -231,7 +233,7 @@ def solution(run, width="single"):
     ax.set_ylabel("$y$")
     ax.grid(False)
     cb = fig.colorbar(pcm, ax=ax, shrink=0.9, pad=0.02)
-    cb.set_label("$u(x, y; z^*)$")
+    cb.set_label(r"$u(x, y; \mathbf{z}^*)$")
     cb.outline.set_linewidth(0.4)
     return fig
 
@@ -265,7 +267,7 @@ def h12_ratio(groups, width="double", aspect=0.34):
         ax.legend(loc="upper left", ncol=1, fontsize="x-small", frameon=True, facecolor="white",
                   edgecolor="none", framealpha=0.9)
         ax.set_title(title, loc="left", fontsize="medium")
-    axes[0].set_ylabel(r"$\dfrac{\left\|\widetilde{\nabla} F(z_k) - \nabla F(z_k)\right\|_2}{\zeta \left\|\nabla F(z_k)\right\|_2}$")
+    axes[0].set_ylabel(style.H12_RATIO)
     return fig
 
 

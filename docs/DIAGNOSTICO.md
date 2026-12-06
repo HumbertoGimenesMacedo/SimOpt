@@ -103,7 +103,7 @@ O método direto devolve `adjRes = -1`, então o teste interno passa "por acaso"
 
 ## 3. IGDM-D (laço externo)
 
-- ✅ `z_{k+1} = z_k + t_k s_k`, parada em `‖∇̃F‖ < ε`, passo fixo (H.13) e decrescente `a/(k+1)` (6.2.2).
+- ✅ `z_{k+1} = z_k + t_k s_k`, parada em `‖∇̄F̃‖ < ε`, passo fixo (H.13) e decrescente `a/(k+1)` (6.2.2).
 - ✅ Não implementar a busca linear H.14 é coerente com a tese (§6.2.3: não se aplica a DECO com F inexato). Dá para oferecer como opção para problemas com F exato.
 - **[A/M] A estrutura do código não reflete o método.** IGD e IBFGS são duas cópias completas do laço (`InexactGradientOptimizer.cpp` e `InexactBFGSOptimizer.cpp`, ~90 % iguais). Na tese, o IGDM-D é **um** método com direção geral sujeita a H.8. O natural é um único laço IGDM-D que recebe uma *regra de direção* (−g, BFGS, …) e impõe H.8 (c1', c2') de forma genérica: normaliza, testa e cai em −g se falhar. Isso elimina a duplicação e torna explícito o vínculo `ζ < c1'/c2'`.
 - **[B]** O critério de divergência `‖g‖ > 100‖g0‖` é heurístico. Tudo bem mantê-lo, mas deve ser configurável e documentado.
@@ -176,7 +176,7 @@ class Igdmd { Igdmd(GradientOracle&, DirectionRule&, StepRule&, H8Params{c1p, c2
 ```
 
 Testes de invariantes que valem ouro para revisores:
-- ARTEA: com gradiente exato conhecido, verificar `‖∇̃F − ∇F‖ ≤ ζ‖∇F‖` (4.1) nas saídas certificadas.
+- ARTEA: com gradiente exato conhecido, verificar `‖∇̄F̃ − ∇F‖ ≤ ζ‖∇F‖` (4.1) nas saídas certificadas.
 - H8Safeguard: toda direção aceita satisfaz (5.10a)/(5.10b) com as constantes declaradas.
 - BFGS: `H_{k+1} y_k = s_k` (secante) e SPD preservada quando `sᵀy > 0`.
 - Adjunto × diferenças finitas nos dois problemas (já existe; manter).

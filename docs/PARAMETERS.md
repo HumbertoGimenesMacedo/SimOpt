@@ -15,9 +15,9 @@ The `thesis` preset is kept to reproduce Sec. 7.1 exactly; it is not a recommend
 
 ## How the theory couples the constants
 
-* H.8 (5.10a)–(5.10b): `c1' ‖g̃‖² ≤ −g̃ᵀs` and `‖s‖ ≤ c2' ‖g̃‖`. The direction is normalized,
+* H.8 (5.10a)–(5.10b): `c1' ‖∇̄F̃‖² ≤ −∇̄F̃ᵀs` and `‖s‖ ≤ c2' ‖∇̄F̃‖`. The direction is normalized,
   so `c2' = 1`; steepest descent satisfies H.8 with `c1' = 1`.
-* H.12: `‖g̃ − ∇F‖ ≤ ζ ‖∇F‖` with `ζ < c1'/c2'`. ARTEA guarantees it when
+* H.12: `‖∇̄F̃ − ∇F‖ ≤ ζ ‖∇F‖` with `ζ < c1'/c2'`. ARTEA guarantees it when
   `γ1 ≤ ζ/(2 D_R)` and `γ2 ≤ ζ/(2 D_ψ)` (Sec. 4.1); the certified controller sets
   `ζ = safety · c1'/c2'` and computes `D_R`, `D_ψ` exactly from the discrete equations.
 * Thm. 6.4 turns H.8 + H.12 into `c1 = (c1' − ζ c2')/(1 + ζ)²` and `c2 = c2'/(1 − ζ)` for the
@@ -33,7 +33,7 @@ and 0.11 at ζ = 0.5). That trade-off, not the convergence proof, decides the de
 Two findings about the settings of Sec. 7.1 follow from these relations:
 
 * IGD with `γ = (60, 3)` and `t = 1.15/12` (ODE) ends with `‖∇F‖ = 1.5–2.1·10⁻⁶` when
-  `‖g̃‖ < 10⁻⁶`, i.e. an effective `ζ ≥ 0.43`; with that `ζ`, H.13 admits `t ≤ 0.18/L`, while
+  `‖∇̄F̃‖ < 10⁻⁶`, i.e. an effective `ζ ≥ 0.43`; with that `ζ`, H.13 admits `t ≤ 0.18/L`, while
   `t = 1.15/12 ≈ 1.9/L` (L = 19.7 at z0, M = 32).
 * IBFGS with `c1' = 10⁻³` admits `t ≤ 2·10⁻³/L`; Sec. 7.1 uses a step of order `1/L`.
 
@@ -77,7 +77,7 @@ E05b below were measured with it.)
 
 Probes from cold starts underestimate `D_R`, `D_ψ` for the warm-started solves of the run (the
 error a warm start leaves is smooth, where `‖A⁻¹‖` is largest). With probes only, the measured
-ratio `‖g̃ − ∇F‖/‖∇F‖` (`output.check_h12_every`) exceeded ζ in 36 % (Laplace IBFGS, ζ = 0.25)
+ratio `‖∇̄F̃ − ∇F‖/‖∇F‖` (`output.check_h12_every`) exceeded ζ in 36 % (Laplace IBFGS, ζ = 0.25)
 and 70 % (Laplace IGD, ζ = 0.5) of the iterations, while the ODE was over-solved by 15×. With
 the error feedback (the probe's tight gradient is compared with the run's gradient at the same
 point and the scale of D corrected), violations fall to a few percent, concentrated in the first
@@ -87,7 +87,7 @@ iterations, and the ODE no longer over-solves.
 
 ζ is the only free constant of IGD (c1' = c2' = 1). Small ζ means tighter solves but a longer
 step (factor `2(1 − ζ)³/(1 + ζ)²`: 1.82 at ζ = 0.03, 0.11 at ζ = 0.5); the step wins down to
-ζ ≈ 0.03, below which the extra solver work stops paying. Seconds to `‖g̃‖ ≤ 10⁻⁶`
+ζ ≈ 0.03, below which the extra solver work stops paying. Seconds to `‖∇̄F̃‖ ≤ 10⁻⁶`
 (K = first probe iteration):
 
 | ζ | ODE M=32 | Laplace M=32 | Laplace M=48 |
@@ -100,7 +100,7 @@ step (factor `2(1 − ζ)³/(1 + ζ)²`: 1.82 at ζ = 0.03, 0.11 at ζ = 0.5); t
 
 (For reference, the thesis settings take 4.8 s on ODE M = 32.) K = 1 and K = 10 are within
 noise; K = 1 is kept because it starts the error feedback earliest. Every run ends with an exact
-gradient norm of 1.00·10⁻⁶ ± 0.3 %: with H.12 enforced, the stopping test on `g̃` is a test on
+gradient norm of 1.00·10⁻⁶ ± 0.3 %: with H.12 enforced, the stopping test on `∇̄F̃` is a test on
 `∇F`.
 
 ### E05 — IBFGS: c1', ζ, curvature policy, H₀
@@ -120,7 +120,7 @@ the choice is by the geometric mean over both problems and by medians per axis:
 
 Best geometric mean: c1' = 0.4, ζ_safety = 0.05, skip, H₀ = I (0.40 s ODE, 0.28 s Laplace).
 
-Under H.8 + H.13 the BFGS direction is normalized to `‖s‖ = c2'‖g̃‖` and the step is constant,
+Under H.8 + H.13 the BFGS direction is normalized to `‖s‖ = c2'‖∇̄F̃‖` and the step is constant,
 so IBFGS gains from the direction's angle only, not from its quasi-Newton length; with the
 admissible step IBFGS is therefore not systematically faster than IGD on these problems. That is
 a property of the theory's constant-step regime, not of the implementation.
@@ -139,7 +139,7 @@ adjoint work there reflects the path, not the restart length.)
 
 ### E05b — IBFGS confirmation at M = 64
 
-Seconds to `‖g̃‖ ≤ 10⁻⁶` (ζ = 0.05 c1', H₀ = I):
+Seconds to `‖∇̄F̃‖ ≤ 10⁻⁶` (ζ = 0.05 c1', H₀ = I):
 
 | c1' | curvature | ODE M=64 | Laplace M=64 |
 |---|---|---|---|
@@ -223,7 +223,7 @@ norm at the final point.
   lost this case by 2.5–3×; with certified γ and `c1' = 0.2, ζ = 0.1` it wins by 1.5–2.4×.
   Exact error constants let ζ be large without risk, and a large ζ makes the solves cheap.
 * The largest gain, 29× on ODE IBFGS at M = 64, is spent at the end of the thesis run: below
-  `‖∇̃F‖ ≈ 10⁻⁵` its gradient norm stalls and climbs again before it converges, and that
+  `‖∇̄F̃‖ ≈ 10⁻⁵` its gradient norm stalls and climbs again before it converges, and that
   stretch takes most of its 115 s (see `figures/convergence_M64.png`).
 * `figures/h12.png` checks H.12 at every iteration with the exact gradient: at the same ζ the
   calibrated controller exceeds it in 3.9 % (Laplace IGD, by up to 38×), 1.7 % (Laplace IBFGS,
@@ -258,8 +258,8 @@ fit. The closed form is the default; the thesis preset keeps the fit.
 
 ### E05c — curvature test with inexact gradients
 
-`y = g̃_{k+1} − g̃_k` carries the gradient errors; under H.12 they can change `sᵀy` by at most
-`‖s‖ ζ/(1 − ζ)(‖g̃_k‖ + ‖g̃_{k+1}‖)`. The noise-aware test (update only if `sᵀy` exceeds κ times
+`y = ∇̄F̃_{k+1} − ∇̄F̃_k` carries the gradient errors; under H.12 they can change `sᵀy` by at most
+`‖s‖ ζ/(1 − ζ)(‖∇̄F̃_k‖ + ‖∇̄F̃_{k+1}‖)`. The noise-aware test (update only if `sᵀy` exceeds κ times
 that bound) is never better than the plain one (`sᵀy > √ε_mach ‖s‖‖y‖`, which keeps H positive
 definite), seconds:
 
@@ -284,9 +284,9 @@ geometric mean over the 8 cases). IBFGS paths vary by ±30 % between neighbourin
 
 * **ARTEA reduction factors ρ_R, ρ_ψ** (Alg. 7, lines 7 and 15). Geometric mean 1.50–1.80 s over
   the 3×3 grid {0.1, 0.3, 0.6}², with no trend: a reduction (a retry) happens in fewer than
-  0.15 % of the iterations, because the initial tolerances `τ = ½ γ ‖g̃_{k−1}‖` already pass the
+  0.15 % of the iterations, because the initial tolerances `τ = ½ γ ‖∇̄F̃_{k−1}‖` already pass the
   tests. The values of Sec. 7.1 (0.5, 0.1) are kept.
-* **H.8 length rule** (IBFGS): `normalize` (‖s‖ = c2'‖g̃‖) 1.41 s, `clip` (‖s‖ ≤ c2'‖g̃‖) 1.29 s,
+* **H.8 length rule** (IBFGS): `normalize` (‖s‖ = c2'‖∇̄F̃‖) 1.41 s, `clip` (‖s‖ ≤ c2'‖∇̄F̃‖) 1.29 s,
   case by case within the path noise (ODE M=32 favours clip by 2×, Laplace M=64 normalize by
   1.3×). `normalize` is kept: it is the thesis rule and makes `t` the actual step length.
 * **n_α**, the number of AF1 parameters (Laplace state): 3–8 within 10 % (geometric mean
@@ -294,7 +294,7 @@ geometric mean over the 8 cases). IBFGS paths vary by ±30 % between neighbourin
 * **Calibrated-γ internals** (feedback target 0.25–0.9, margin on D 1–4, cost split measured or
   equal). Timings move by up to 1.5× (geometric mean 1.47–2.30 s), but every setting violates H.12:
   with `output.check_h12_every = 1`, up to 10–33 % of the checked iterations of a Laplace run have
-  `‖g̃ − ∇F‖ > ζ‖∇F‖` (at the preset's own settings: 2–23 %), with peaks of 2–250 ζ, mostly at
+  `‖∇̄F̃ − ∇F‖ > ζ‖∇F‖` (at the preset's own settings: 2–23 %), with peaks of 2–250 ζ, mostly at
   k = 0 and in the first ~100 iterations; the ODE stays at ≤ 2 % (9 % at feedback target 0.9),
   peaks ≤ 3 ζ. The calibrated controller only *estimates* `D_R`, `D_ψ`, so no
   tuning of it can make H.12 hold at every iteration. This led to the certified controller below.
@@ -302,7 +302,7 @@ geometric mean over the 8 cases). IBFGS paths vary by ±30 % between neighbourin
 ### Certified γ — H.12 by construction (E09, E09b, E09c)
 
 ARTEA's condition `γ1 ≤ ζ/(2D_R)`, `γ2 ≤ ζ/(2D_ψ)` (Sec. 4.1) needs constants with
-`‖g̃ − ∇F‖ ≤ D_R‖R‖ + D_ψ‖r_ψ‖` for **every** pair of residuals. `oracle.gamma.type = "certified"`
+`‖∇̄F̃ − ∇F‖ ≤ D_R‖R‖ + D_ψ‖r_ψ‖` for **every** pair of residuals. `oracle.gamma.type = "certified"`
 computes them from the discrete equations instead of estimating them (`Problem::errorConstants`):
 
 * **Laplace.** `u(z) = A⁻¹ B z` with `A` independent of `z`: F is quadratic, and with the residuals
@@ -315,8 +315,8 @@ computes them from the discrete equations instead of estimating them (`Problem::
   partial pivoting, since `A(z)` need not be diagonally dominant away from `z0`). The quadratic
   remainder is bounded by `(β₂² + β₁² + α²)^½ α ‖R‖ (2α‖R‖ + ‖r‖)` with `α = ‖A⁻¹‖₂`,
   `β₂ = ‖D₂A⁻¹‖₂`, `β₁ = ‖D₁A⁻¹‖₂`, all bounded from above via `min(‖B‖_F, (‖B‖₁‖B‖_∞)^½)` on the
-  full inverse (M solves). The remainder needs a bound of `‖g̃_k‖`; the controller uses
-  `2 max(‖g̃_{k−1}‖, ‖∇F(z_c)‖)` and counts the iterations where it fails (none in any run).
+  full inverse (M solves). The remainder needs a bound of `‖∇̄F̃_k‖`; the controller uses
+  `2 max(‖∇̄F̃_{k−1}‖, ‖∇F(z_c)‖)` and counts the iterations where it fails (none in any run).
 * **ODE, between recomputations.** Recomputing at every iterate costs ~65 µs at M = 32, against
   ~0.8 µs for a warm-started IGD iteration (the runs take ~10⁶ iterations), so it made the run
   100× slower. Instead the constants are computed at an anchor `z_c` together with a few norms
@@ -332,7 +332,7 @@ computes them from the discrete equations instead of estimating them (`Problem::
 With `ẑ = ζ/(1 + ζ)` and a split `w` of the error budget between the equations (by solver cost,
 see *Cost split* below), the controller sets `γ1 = ẑ w/D_R`, `γ2 = ẑ (1 − w)/D_ψ` (for the ODE scaled down so that
 the quadratic term fits in the same budget). ARTEA's acceptance tests then give
-`‖e‖ ≤ ẑ ‖g̃‖ ≤ ẑ (‖∇F‖ + ‖e‖)`, i.e. `‖e‖ ≤ ζ ‖∇F‖`: **H.12 holds at every certified iteration,
+`‖e‖ ≤ ẑ ‖∇̄F̃‖ ≤ ẑ (‖∇F‖ + ‖e‖)`, i.e. `‖e‖ ≤ ζ ‖∇F‖`: **H.12 holds at every certified iteration,
 not on average.** The unit tests check this along 300–400 iterations of descent on both problems
 and check the constants against the error of arbitrary warm and cold solves.
 

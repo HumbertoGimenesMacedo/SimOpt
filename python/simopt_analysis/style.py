@@ -34,8 +34,17 @@ TEX_PREAMBLE = (r"\usepackage[T1]{fontenc}\usepackage{lmodern}\usepackage{amsmat
 
 # typographic symbols that work with and without LaTeX
 TIMES, CDOT, GAMMA = r"$\times$", r"$\cdot$", r"$\gamma$"
-# norms: Euclidean, subscript 2, delimiters sized to their content
-GRAD_NORM = r"$\left\|\widetilde{\nabla} F(z_k)\right\|_2$"
+# Notation shared by every label (figures, animations, README): vectors in bold (the iterate
+# z_k, the initial guess z_0, the optimum z^*; its scalar components z_0 ... z_7 stay upright
+# italic), every function written with its arguments, Euclidean norms with subscript 2 and
+# delimiters sized to their content. Inexact quantities carry the thesis' marks: the computed
+# objective \widetilde{F}(z_k) and the inexact gradient \overline{\nabla}\widetilde{F}(z_k); the
+# exact gradient is \nabla F(z_k).
+ZK, Z0, ZSTAR = r"\mathbf{z}_k", r"\mathbf{z}_0", r"\mathbf{z}^*"
+GRAD_NORM = r"$\left\|\overline{\nabla}\widetilde{F}(\mathbf{z}_k)\right\|_2$"
+OBJECTIVE = r"$\widetilde{F}(\mathbf{z}_k)$"
+H12_RATIO = (r"$\dfrac{\left\|\overline{\nabla}\widetilde{F}(\mathbf{z}_k) - \nabla F(\mathbf{z}_k)\right\|_2}"
+             r"{\zeta \left\|\nabla F(\mathbf{z}_k)\right\|_2}$")
 
 
 def encoding(key, index: int | None = None) -> dict:

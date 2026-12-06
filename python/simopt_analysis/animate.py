@@ -125,7 +125,7 @@ def _history_axes(fig, rect_g, rect_f, s: Snapshots, tol):
     k1 = s.k + 1.0
     axg = fig.add_axes(rect_g)
     axf = fig.add_axes(rect_f, sharex=axg)
-    for ax, y, lab in ((axg, s.grad_norm, style.GRAD_NORM), (axf, s.objective, r"$F(z_k)$")):
+    for ax, y, lab in ((axg, s.grad_norm, style.GRAD_NORM), (axf, s.objective, style.OBJECTIVE)):
         ax.plot(k1, y, color=GRID, linewidth=2.2, zorder=1)
         ax.set_xscale("log")
         ax.set_yscale("log")
@@ -178,8 +178,8 @@ class _Hud:
     def set(self, k, g, F, t):
         kk = f"{int(round(k)):,}".replace(",", r"\,")
         self.t[0].set_text(rf"$\mathrm{{iteration}}\ k = {kk}$")
-        self.t[1].set_text(rf"$\left\|\widetilde{{\nabla}} F(z_k)\right\|_2 = {_sci(g)}$")
-        self.t[2].set_text(rf"$F(z_k) = {_sci(F)}$")
+        self.t[1].set_text(rf"$\left\|\overline{{\nabla}}\widetilde{{F}}(\mathbf{{z}}_k)\right\|_2 = {_sci(g)}$")
+        self.t[2].set_text(rf"$\widetilde{{F}}(\mathbf{{z}}_k) = {_sci(F)}$")
         self.t[3].set_text(rf"$\mathrm{{wall\ time}}\ {t:.3f}\ \mathrm{{s}}$")
 
 
@@ -242,14 +242,14 @@ def animate(run_dir, out, seconds: float = 12.0, fps: int = 30, hold: float = 2.
         ax.set_xlim(x[0], x[-1])
         ax.set_ylim(lo - pad, hi + pad)
         ax.set_xlabel("$x$")
-        ax.set_ylabel("$u(x)$")
-        ax.plot(x, s.u[0], color=MUTED, linewidth=1.2, linestyle=(0, (4, 3)), label="initial guess $z_0$", zorder=1)
+        ax.set_ylabel(r"$u(x; \mathbf{z}_k)$")
+        ax.plot(x, s.u[0], color=MUTED, linewidth=1.2, linestyle=(0, (4, 3)), label=r"initial state $u(x; \mathbf{z}_0)$", zorder=1)
         ghosts = [ax.plot([], [], color=SKY, linewidth=1.2, alpha=a, zorder=2)[0] for a in (0.15, 0.3, 0.5)]
-        line, = ax.plot([], [], color=BLUE, linewidth=3.0, label="state $u(x; z_k)$", zorder=4)
+        line, = ax.plot([], [], color=BLUE, linewidth=3.0, label=r"state $u(x; \mathbf{z}_k)$", zorder=4)
         mi = np.searchsorted(x, m["x"].to_numpy()) if m is not None else []
         stems = ax.vlines(m["x"], m["target"], m["target"], color=VERMILION, linewidth=1.4, alpha=0.8, zorder=3)
         ax.plot(m["x"], m["target"], "o", color=VERMILION, markersize=9, markeredgecolor="white",
-                markeredgewidth=1.6, label="measurements $u^*$", zorder=5)
+                markeredgewidth=1.6, label=r"measurements $u^*_i$", zorder=5)
         ax.legend(loc="upper left", ncol=3, bbox_to_anchor=(0.0, 1.08), handlelength=1.6)
         trail = []
 
@@ -282,7 +282,8 @@ def animate(run_dir, out, seconds: float = 12.0, fps: int = 30, hold: float = 2.
         frame = {"n": 0}
         ax.set_xlabel("$x$", labelpad=6)
         ax.set_ylabel("$y$", labelpad=6)
-        ax.set_zlabel("$u$", labelpad=6)
+        ax.zaxis.set_rotate_label(False)  # keep it reading bottom-up while the view turns
+        ax.set_zlabel(r"$u(x, y; \mathbf{z}_k)$", labelpad=14, rotation=90)
         for a in (ax.xaxis, ax.yaxis, ax.zaxis):
             a.pane.set_facecolor("#f5f5f7")
             a.pane.set_edgecolor(GRID)
@@ -293,11 +294,11 @@ def animate(run_dir, out, seconds: float = 12.0, fps: int = 30, hold: float = 2.
         ci, ri = np.rint(mx / h).astype(int), np.rint(my / h).astype(int)
         state = {"surf": None, "stems": None}
         ax.scatter(mx, my, mt, s=16, color=VERMILION, edgecolor="white", linewidth=0.5, depthshade=False,
-                   zorder=10, label="measurements $u^*$")
+                   zorder=10, label=r"measurements $u^*_i$")
         from matplotlib.patches import Patch
         h0, l0 = ax.get_legend_handles_labels()
         surf_handle = Patch(facecolor=cmap(0.55), edgecolor="none")
-        ax.legend(h0 + [surf_handle], l0 + ["state $u(x, y; z_k)$"], loc="upper left",
+        ax.legend(h0 + [surf_handle], l0 + [r"state $u(x, y; \mathbf{z}_k)$"], loc="upper left",
                   bbox_to_anchor=(0.08, 0.98), handler_map={surf_handle: _GradientHandle(cmap)})
 
         def draw(i):

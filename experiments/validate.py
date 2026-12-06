@@ -74,7 +74,7 @@ def speedup_figure(df: pd.DataFrame):
                     color=style.INK_MUTED)
     ax.set_yticks(y, [f"{'ODE' if p == 'ode' else 'Laplace'}, $M = {M}$, {m.upper()}" for p, M, m in cases])
     ax.set_xscale("log")
-    ax.set_xlabel(r"Wall time to $\left\|\widetilde{\nabla} F(z_k)\right\|_2 \leq 10^{-6}$ (s)")
+    ax.set_xlabel(r"Wall time to $\left\|\overline{\nabla}\widetilde{F}(\mathbf{z}_k)\right\|_2 \leq 10^{-6}$ (s)")
     ax.grid(axis="y", visible=False)
     ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=2)
     return fig
