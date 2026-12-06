@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: Linux ${{ matrix.compiler }} ${{ matrix.build }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { compiler: gcc,   cxx: g++,     build: Release, sanitize: "OFF" }
+          - { compiler: clang, cxx: clang++, build: Release, sanitize: "OFF" }
+          - { compiler: gcc,   cxx: g++,     build: Debug,   sanitize: "ON"  }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build nlohmann-json3-dev ffmpeg
+      - name: Configure
+        run: >
+          cmake -S . -B build -G Ninja
+          -DCMAKE_CXX_COMPILER=${{ matrix.cxx }}
+          -DCMAKE_BUILD_TYPE=${{ matrix.build }}
+          -DSIMOPT_SANITIZE=${{ matrix.sanitize }}
+          -DSIMOPT_LTO=${{ matrix.build == 'Release' && 'ON' || 'OFF' }}
+      - name: Build
+        run: cmake --build build -j 4
+      - name: C++ tests
+        run: ctest --test-dir build --output-on-failure -j 4
+      - name: Python setup
+        if: matrix.build == 'Release'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Python tests (units + end-to-end with the built executable)
+        if: matrix.build == 'Release'
+        env:
+          SIMOPT_EXE: ${{ github.workspace }}/build/simopt
+          SIMOPT_TEX: "0"
+          MPLBACKEND: Agg
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e python
+          python -m unittest discover -s python/tests -v
+
+  windows:
+    name: Windows MinGW-w64 (UCRT64) Release
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-nlohmann-json
+            git
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSIMOPT_LTO=ON
+      - name: Build
+        run: cmake --build build -j 4
+      - name: C++ tests
+        run: ctest --test-dir build --output-on-failure -j 4

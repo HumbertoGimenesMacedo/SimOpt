@@ -1,5 +1,12 @@
 # SimOpt: arquitetura proposta
 
+> **Situação.** Documento de projeto (em português), escrito e aprovado antes da implementação.
+> As seções 0–14 registram o plano e as razões de cada escolha. Onde o código seguiu outro caminho
+> (formato de saída, pacote Python, árvore de diretórios, build), vale a seção
+> [Atualizações após a implementação](#atualizações-após-a-implementação), no fim. O uso está no
+> [README](../README.md) e os parâmetros, com os estudos que os fixaram, em
+> [PARAMETERS.md](PARAMETERS.md).
+
 Objetivo: cada conceito da tese vira **um tipo** com **um dono** no código; as camadas conversam só por **contratos pequenos** (objetos de requisição e resposta) e dependem apenas da camada de baixo.
 
 ## 0. Escopo
@@ -624,3 +631,23 @@ Critérios, nesta ordem: (1) não alterar método nem teoria; (2) desempenho; (3
   parâmetros), `animate.py` (vídeo MP4 1080p e GIF da otimização: linha do tempo por comprimento
   de arco e log k com suavização, zoom suave no Laplace) e `experiments/gallery.py`, que
   regenera todas as figuras de `docs/figures` e os vídeos de `docs/media`.
+* Divergências do plano, como está no código:
+  * Padrão C++17 (não C++20); núcleo numérico sem dependências; `nlohmann_json` só na camada de
+    aplicação; Catch2 v3 nos testes (ambos achados no sistema ou baixados pelo CMake).
+  * Saída em JSON + CSV (`run.json`, `iterations.csv`, `measurements.csv`, `field_*.csv`,
+    `snapshots.csv`), escrita fora do relógio da otimização; não há Parquet/HDF5 nem `fields/*.bin`.
+  * Camada de entrada em três arquivos: `src/app/presets.cpp` (padrões dos presets),
+    `src/app/config.cpp` (overrides, merge patch e registro de chaves conhecidas: chave desconhecida
+    é erro, com sugestão da mais próxima) e `src/app/builder.cpp` (grafo de objetos de um run).
+    Não há registry/factory genérico: os tipos são poucos e o builder os escolhe por nome.
+  * Árvore real: `include/simopt/{core,linalg,problems,oracle,optim,instrument,app}`, `src/` espelhando,
+    `apps/simopt` (CLI), `configs/{thesis,recommended}`, `tests/` (Catch2, um arquivo por camada, com
+    os testes de contrato e de teoria dentro deles), `bench/` (micro-benchmarks próprios, sem Google
+    Benchmark), `experiments/` (estudos E01–E10, validação e galeria), `python/` (pacote e testes) e
+    `legacy/` (código original, só para referência).
+  * Pacote Python: `io.py`, `style.py`, `figures.py`, `animate.py`, `sweep.py` e `__main__.py`
+    (`simopt-analysis summary|plot|animate`); figuras do README regeneradas por
+    `experiments/gallery.py`. Testes em `python/tests` (unidades sem executável; ponta a ponta com
+    `SIMOPT_EXE`).
+  * Integração contínua: `.github/workflows/ci.yml` (Linux GCC e Clang em Release, GCC Debug com
+    sanitizers, Windows MinGW-w64; testes C++ e Python).

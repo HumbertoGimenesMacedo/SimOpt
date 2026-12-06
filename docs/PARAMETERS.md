@@ -393,3 +393,41 @@ wall-clock time). Runs are now reproducible bit for bit, with the same speed wit
 
 The cost is flat near the optimal split, which is why a few percent in `w` does not show.
 
+### E10 — implementation choices that leave the method unchanged
+
+`experiments/e10_kernels.py`, `recommended` preset, median of 3 repeats with the variants
+interleaved inside each repeat.
+
+**GMRES re-orthogonalization (`problem.gmres_reorth`).** The second classical Gram-Schmidt pass
+done always vs only when the first one cancelled more than `1 - 1/√2` of the norm. With restart
+length 6 the second pass is almost never skippable: the adjoint solves take the same number of
+GMRES iterations (up to 1 % fewer with `selective`) and the times differ by less than the spread
+between repeats (0.84–1.07×). The default stays `always`, which is orthogonal to working precision
+in every case.
+
+**Instruction set of the build.** The same code compiled for the default x86-64 baseline
+(`release`), for AVX2 + FMA (`x86-64-v3` preset, `-DSIMOPT_ARCH=x86-64-v3`, any x86-64 CPU from
+2015 on) and for the build machine (`native`, `-march=native`, here a Tiger Lake with AVX-512):
+
+| problem | M | method | release s | x86-64-v3 s | speed-up | native s | speed-up |
+|---|---|---|---|---|---|---|---|
+| ODE | 32 | GD | 4.21 | 2.88 | 1.46× | 3.18 | 1.33× |
+| ODE | 32 | IGD | 1.50 | 1.24 | 1.20× | 1.25 | 1.20× |
+| ODE | 32 | IBFGS | 1.45 | 1.03 | 1.41× | 1.05 | 1.39× |
+| ODE | 64 | GD | 21.8 | 15.0 | 1.46× | 15.3 | 1.43× |
+| ODE | 64 | IGD | 7.46 | 5.58 | 1.34× | 5.86 | 1.27× |
+| ODE | 64 | IBFGS | 4.07 | 2.90 | 1.40× | 3.00 | 1.36× |
+| Laplace | 32 | GD | 2.37 | 1.90 | 1.25× | 1.78 | 1.33× |
+| Laplace | 32 | IGD | 0.653 | 0.478 | 1.37× | 0.427 | 1.53× |
+| Laplace | 32 | IBFGS | 0.0843 | 0.0684 | 1.23× | 0.0634 | 1.33× |
+| Laplace | 64 | GD | 29.2 | 20.5 | 1.43× | 20.3 | 1.44× |
+| Laplace | 64 | IGD | 6.44 | 5.61 | 1.15× | 5.25 | 1.23× |
+| Laplace | 64 | IBFGS | 0.888 | 0.648 | 1.37× | 0.612 | 1.45× |
+
+The gain comes from AVX2 and fused multiply-add; AVX-512 adds little (only the Laplace solves with
+GMRES gain a few percent more). The iterates are the same except where FMA rounds differently: ODE
+IBFGS takes 0.6 % fewer (M = 32) or 0.1 % more (M = 64) iterations. The `release` preset stays on the
+baseline so that it builds anywhere, ARM included; on x86-64 use `x86-64-v3` for binaries that run
+on other machines and `native` for local studies. The validation table above was measured with
+`release`.
+

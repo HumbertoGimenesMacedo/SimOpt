@@ -2,7 +2,7 @@
 
 * Every label is typeset by LaTeX (text.usetex; Latin Modern with amsmath, the look of the thesis'
   mathematics). Without a LaTeX installation the figures fall back to mathtext with Computer Modern
-  and a warning.
+  and a warning; SIMOPT_TEX=0 selects mathtext on purpose (continuous integration, quick drafts).
 * Okabe-Ito colours in a fixed order validated for colour-vision deficiency (OKLab dE >= 7.6 for
   every pair under protan, deutan and tritan simulation), and a redundant marker/line style per
   series, so identity never relies on colour alone (print, greyscale, CVD).
@@ -70,8 +70,9 @@ def use(context: str = "paper", base: float | None = None, serif: bool = True) -
     """context "paper" (8 pt at the widths of WIDTH) or "slides" (10 pt); base overrides the size.
     Returns whether LaTeX is used. (serif is kept for compatibility: LaTeX text is always serif.)"""
     base = base or (8.0 if context == "paper" else 10.0)
-    tex_ok = find_tex()
-    if not tex_ok:
+    forced_off = os.environ.get("SIMOPT_TEX", "").strip() == "0"  # mathtext on purpose (CI, drafts)
+    tex_ok = not forced_off and find_tex()
+    if not tex_ok and not forced_off:
         warnings.warn("LaTeX (latex + dvipng) not found: figures use mathtext instead of LaTeX")
     mpl.rcParams.update({
         "text.usetex": tex_ok, "text.latex.preamble": TEX_PREAMBLE,

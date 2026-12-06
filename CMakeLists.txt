@@ -14,6 +14,8 @@ option(SIMOPT_BUILD_TESTS "Build the test suite" ON)
 option(SIMOPT_BUILD_APP "Build the simopt command-line program (needs nlohmann_json)" ON)
 option(SIMOPT_BUILD_BENCH "Build the solver micro-benchmark" ON)
 option(SIMOPT_NATIVE "Optimize for the build machine (-march=native); never for distributed binaries" OFF)
+set(SIMOPT_ARCH "" CACHE STRING
+    "Target ISA for binaries run on other machines, e.g. x86-64-v3 (AVX2 + FMA); empty = compiler default")
 option(SIMOPT_LTO "Link-time optimization" ON)
 option(SIMOPT_SANITIZE "AddressSanitizer + UBSan (debug builds)" OFF)
 
@@ -52,6 +54,8 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
   # never -ffast-math: it breaks NaN/Inf handling and bitwise reproducibility
   if(SIMOPT_NATIVE)
     target_compile_options(simopt_options INTERFACE -march=native)
+  elseif(SIMOPT_ARCH)
+    target_compile_options(simopt_options INTERFACE -march=${SIMOPT_ARCH})
   endif()
   if(SIMOPT_SANITIZE)
     target_compile_options(simopt_options INTERFACE -fsanitize=address,undefined -fno-omit-frame-pointer)
@@ -93,7 +97,7 @@ target_link_libraries(simopt_core PUBLIC simopt_options)
 
 # ---- application layer: JSON configuration, presets, output ----
 if(SIMOPT_BUILD_APP)
-  add_library(simopt_app src/app/config.cpp src/app/runner.cpp)
+  add_library(simopt_app src/app/presets.cpp src/app/config.cpp src/app/builder.cpp src/app/runner.cpp)
   add_library(SimOpt::app ALIAS simopt_app)
   target_link_libraries(simopt_app PUBLIC simopt_core nlohmann_json::nlohmann_json)
   add_executable(simopt apps/simopt/main.cpp)

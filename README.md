@@ -7,7 +7,8 @@
 *Reference implementation of the ARTEA gradient oracle and the IGDM-D descent framework*
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-0072B2.svg)](LICENSE)
-[![C++20](https://img.shields.io/badge/C%2B%2B-20-009E73.svg)](CMakeLists.txt)
+[![CI](https://github.com/HumbertoGimenesMacedo/SimOpt/actions/workflows/ci.yml/badge.svg)](https://github.com/HumbertoGimenesMacedo/SimOpt/actions/workflows/ci.yml)
+[![C++17](https://img.shields.io/badge/C%2B%2B-17-009E73.svg)](CMakeLists.txt)
 [![CMake](https://img.shields.io/badge/build-CMake%20%E2%89%A5%203.21-555555.svg)](CMakePresets.json)
 [![Tests](https://img.shields.io/badge/tests-Catch2%20%C2%B7%20theory%20invariants-D55E00.svg)](tests)
 [![Article](https://img.shields.io/badge/DOI-10.1007%2Fs40314--026--03794--2-CC79A7.svg)](https://doi.org/10.1007/s40314-026-03794-2)
@@ -209,11 +210,12 @@ H₀ scaling, step fraction θ, tolerance ceiling, cost split, certified γ) are
 
 ## Quick start
 
-Requirements: a C++20 compiler (GCC ≥ 11, Clang ≥ 14, MSVC 19.30), CMake ≥ 3.21 and Ninja;
+Requirements: a C++17 compiler (tested with GCC and Clang on Linux and MinGW-w64 GCC on
+Windows), CMake ≥ 3.21 and Ninja;
 nlohmann_json and Catch2 v3 are used if installed and fetched otherwise.
 
 ```bash
-cmake --preset release            # -O3, LTO   ("native" adds -march=native)
+cmake --preset release            # -O3, LTO; "native" or "x86-64-v3" (AVX2 + FMA) run 1.2-1.5x faster
 cmake --build --preset release
 ctest --preset release            # unit, contract and theory tests
 
@@ -269,7 +271,8 @@ Strict layers, each depending only on the ones below; algorithms publish events 
 | `app` | JSON presets with validation, the `simopt` command line, versioned run directories |
 | `python/simopt_analysis` | readers, LaTeX figures, animations, sweeps |
 
-Details: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+Design notes (in Portuguese, written with the thesis): [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md);
+every parameter and the study behind it: [`docs/PARAMETERS.md`](docs/PARAMETERS.md).
 
 ## Citing SimOpt
 
