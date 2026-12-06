@@ -68,7 +68,7 @@ as the current iterate needs, and the descent method is designed to tolerate exa
 > Ready-to-run executables for Linux and Windows (no installation, no dependencies) are attached
 > to every [release](https://github.com/HumbertoGimenesMacedo/sim-opt/releases/latest). Unpack
 > and run `bin/simopt run configs/recommended/ode_ibfgs.json --out runs/ode`. The `x86-64-v3`
-> builds are faster on Intel Haswell, AMD Zen and newer processors (AVX2 and FMA).
+> builds (`…-v3`) are faster on Intel Haswell, AMD Zen and newer processors (AVX2 and FMA).
 
 To build from source you need a C++17 compiler (GCC or Clang on Linux, MinGW-w64 GCC on
 Windows), CMake ≥ 3.21 and Ninja. nlohmann_json and Catch2 v3 are used if installed and fetched

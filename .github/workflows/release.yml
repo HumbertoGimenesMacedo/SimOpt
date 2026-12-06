@@ -43,7 +43,7 @@ jobs:
         run: build/simopt run configs/recommended/laplace_ibfgs.json --out smoke
       - name: Package
         run: |
-          suffix="${{ matrix.arch && format('-{0}', matrix.arch) || '' }}"
+          suffix="${{ matrix.arch && '-v3' || '' }}"
           name="simopt-${TAG#v}-linux-x86_64${suffix}"
           mkdir -p "$name/bin"
           cp build/simopt "$name/bin/"
@@ -90,7 +90,7 @@ jobs:
         run: build/simopt.exe run configs/recommended/laplace_ibfgs.json --out smoke
       - name: Package
         run: |
-          suffix="${{ matrix.arch && format('-{0}', matrix.arch) || '' }}"
+          suffix="${{ matrix.arch && '-v3' || '' }}"
           name="simopt-${TAG#v}-windows-x86_64${suffix}"
           mkdir -p "$name/bin"
           cp build/simopt.exe "$name/bin/"
