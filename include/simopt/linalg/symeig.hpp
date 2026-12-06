@@ -1,4 +1,5 @@
-// Eigenvalues of a small symmetric matrix by cyclic Jacobi rotations (design-space sizes, m <= ~50).
+/// @file
+/// Eigenvalues of a small symmetric matrix by cyclic Jacobi rotations (design-space sizes, m <= ~50).
 #pragma once
 
 #include <algorithm>

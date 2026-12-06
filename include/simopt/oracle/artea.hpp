@@ -1,4 +1,5 @@
-// ARTEA (thesis, Alg. 7 with Obs. 4.2-4.3) and the fixed-tolerance oracle of the GD baseline.
+/// @file
+/// ARTEA (thesis, Alg. 7 with Obs. 4.2-4.3) and the fixed-tolerance oracle of the GD baseline.
 #pragma once
 
 #include <memory>

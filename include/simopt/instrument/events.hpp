@@ -1,5 +1,6 @@
-// Instrumentation: algorithms publish events; sinks (Observer) decide what to record.
-// No algorithm performs I/O.
+/// @file
+/// Instrumentation: algorithms publish events; sinks (Observer) decide what to record.
+/// No algorithm performs I/O.
 #pragma once
 
 #include <string>

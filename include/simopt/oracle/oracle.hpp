@@ -1,4 +1,5 @@
-// Gradient oracles: the boundary between optimization and simulation.
+/// @file
+/// Gradient oracles: the boundary between optimization and simulation.
 #pragma once
 
 #include <limits>

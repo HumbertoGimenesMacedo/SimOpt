@@ -1,0 +1,57 @@
+# API reference of SimOpt, published to GitHub Pages by .github/workflows/docs.yml.
+# Run from the repository root:  doxygen docs/api/Doxyfile   (output in build/docs/html)
+# The theme (doxygen-awesome-css) is fetched by the workflow into build/doxygen-awesome-css.
+
+PROJECT_NAME           = SimOpt
+PROJECT_NUMBER         = 2.0.0
+PROJECT_BRIEF          = "Inexact first-order methods for PDE/ODE-constrained optimization"
+OUTPUT_DIRECTORY       = build/docs
+CREATE_SUBDIRS         = NO
+
+INPUT                  = docs/api/mainpage.md include
+FILE_PATTERNS          = *.hpp *.md
+RECURSIVE              = YES
+USE_MDFILE_AS_MAINPAGE = docs/api/mainpage.md
+IMAGE_PATH             = docs/media docs/figures
+STRIP_FROM_PATH        = include
+STRIP_FROM_INC_PATH    = include
+EXCLUDE_SYMBOLS        = detail detail::*
+
+MARKDOWN_SUPPORT       = YES
+AUTOLINK_SUPPORT       = YES
+EXTRACT_ALL            = YES
+EXTRACT_PRIVATE        = NO
+EXTRACT_STATIC         = YES
+HIDE_UNDOC_RELATIONS   = NO
+JAVADOC_AUTOBRIEF      = YES
+SORT_MEMBER_DOCS       = NO
+SHOW_USED_FILES        = NO
+QUIET                  = YES
+WARN_IF_UNDOCUMENTED   = NO
+WARN_LOGFILE           = build/docs/doxygen-warnings.log
+
+GENERATE_HTML          = YES
+GENERATE_LATEX         = NO
+HTML_OUTPUT            = html
+GENERATE_TREEVIEW      = YES
+DISABLE_INDEX          = NO
+FULL_SIDEBAR           = NO
+HTML_COLORSTYLE        = LIGHT
+HTML_EXTRA_STYLESHEET  = build/doxygen-awesome-css/doxygen-awesome.css \
+                         build/doxygen-awesome-css/doxygen-awesome-sidebar-only.css
+HTML_COPY_CLIPBOARD    = YES
+SEARCHENGINE           = YES
+USE_MATHJAX            = YES
+MATHJAX_VERSION        = MathJax_3
+MATHJAX_EXTENSIONS     = ams
+
+HAVE_DOT               = YES
+DOT_IMAGE_FORMAT       = svg
+INTERACTIVE_SVG        = YES
+CLASS_GRAPH            = YES
+COLLABORATION_GRAPH    = NO
+INCLUDE_GRAPH          = NO
+INCLUDED_BY_GRAPH      = NO
+GROUP_GRAPHS           = NO
+DIRECTORY_GRAPH        = NO
+DOT_FONTNAME           = Helvetica

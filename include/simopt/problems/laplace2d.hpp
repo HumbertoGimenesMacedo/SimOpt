@@ -1,13 +1,14 @@
-// Parameter estimation for the Laplace equation on the unit square (thesis, Sec. 2.2.4, 7.3):
-//
-//   Laplace(u) = 0 in (0,1)^2,  u = f(y; z) = z0 + z1 y + ... + zl y^l on x = 1,  u = 0 elsewhere,
-//   F(z) = sum_{i in I} (u_i(z) - u*_i)^2,
-//
-// with I chosen by Latin hypercube sampling of M+1 cells mapped to nu vertices each (2.2.4.3),
-// plus the two corners of the x = 1 edge (ns = nu (M+1) + 2 at most).
-//
-// State: AF1 (Alg. 2) with the periodic parameters of eq. (2.106) and Thomas (Alg. 3).
-// Adjoint: restarted GMRES, left-preconditioned by a block-SOR sweep, matrix-free.
+/// @file
+/// Parameter estimation for the Laplace equation on the unit square (thesis, Sec. 2.2.4, 7.3):
+///
+///     Laplace(u) = 0 in (0,1)^2,  u = f(y; z) = z0 + z1 y + ... + zl y^l on x = 1,  u = 0 elsewhere,
+///     F(z) = sum_{i in I} (u_i(z) - u*_i)^2,
+///
+/// with I chosen by Latin hypercube sampling of M+1 cells mapped to nu vertices each (2.2.4.3),
+/// plus the two corners of the x = 1 edge (ns = nu (M+1) + 2 at most).
+///
+/// State: AF1 (Alg. 2) with the periodic parameters of eq. (2.106) and Thomas (Alg. 3).
+/// Adjoint: restarted GMRES, left-preconditioned by a block-SOR sweep, matrix-free.
 #pragma once
 
 #include <cstdint>

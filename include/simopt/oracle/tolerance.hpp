@@ -1,4 +1,5 @@
-// How ARTEA chooses gamma_1 and gamma_2 (eq. 4.2, Obs. 4.1). Strategy pattern.
+/// @file
+/// How ARTEA chooses gamma_1 and gamma_2 (eq. 4.2, Obs. 4.1). Strategy pattern.
 #pragma once
 
 #include <functional>

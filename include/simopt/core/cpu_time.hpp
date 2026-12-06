@@ -1,4 +1,5 @@
-// Process CPU time (std::clock() is wall time on Windows, so it cannot be used).
+/// @file
+/// Process CPU time (std::clock() is wall time on Windows, so it cannot be used).
 #pragma once
 
 #if defined(_WIN32)

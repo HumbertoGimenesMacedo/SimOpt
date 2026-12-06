@@ -1,5 +1,6 @@
-// SimOpt - inexact first-order methods for PDE/ODE-constrained optimization.
-// Basic numeric types and small dense helpers. No external dependencies.
+/// @file
+/// SimOpt - inexact first-order methods for PDE/ODE-constrained optimization.
+/// Basic numeric types and small dense helpers. No external dependencies.
 #pragma once
 
 #include <cmath>

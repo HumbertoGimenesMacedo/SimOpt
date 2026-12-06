@@ -1,9 +1,10 @@
-// Parameter estimation for a second-order linear ODE (thesis, Sec. 2.2.3 and 7.2):
-//
-//   z0 y'' + z1 y' + z2 y = z3 + z4 x + z5 x^2,  x in (0,1),  y(0) = z6, y(1) = z7,
-//   F(z) = sum_{i in I} (u_i(z) - u*_i)^2  [+ lambda (z0 - target)^2, see Options::lambda]
-//
-// State and adjoint equations are solved by SOR with the relaxation factor of eq. (2.48).
+/// @file
+/// Parameter estimation for a second-order linear ODE (thesis, Sec. 2.2.3 and 7.2):
+///
+///     z0 y'' + z1 y' + z2 y = z3 + z4 x + z5 x^2,  x in (0,1),  y(0) = z6, y(1) = z7,
+///     F(z) = sum_{i in I} (u_i(z) - u*_i)^2  [+ lambda (z0 - target)^2, see Options::lambda]
+///
+/// State and adjoint equations are solved by SOR with the relaxation factor of eq. (2.48).
 #pragma once
 
 #include "simopt/linalg/sor.hpp"

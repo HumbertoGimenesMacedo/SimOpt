@@ -1,8 +1,9 @@
-// The reduced-space problem of the thesis (Sec. 2.2): R(z, u) = 0, F(z) = f(z, u(z)).
-//
-// A Problem is immutable and reentrant: all mutable state (u, psi, buffers, warm starts) lives in
-// a Workspace created by the problem itself (Factory Method). Several workspaces (threads, or a
-// separate one for reference gradients) can share one Problem.
+/// @file
+/// The reduced-space problem of the thesis (Sec. 2.2): R(z, u) = 0, F(z) = f(z, u(z)).
+///
+/// A Problem is immutable and reentrant: all mutable state (u, psi, buffers, warm starts) lives in
+/// a Workspace created by the problem itself (Factory Method). Several workspaces (threads, or a
+/// separate one for reference gradients) can share one Problem.
 #pragma once
 
 #include <functional>

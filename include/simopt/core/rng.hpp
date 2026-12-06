@@ -1,6 +1,7 @@
-// Portable deterministic randomness. std::mt19937_64's output sequence is fixed by the C++
-// standard, but std::uniform_int_distribution and std::shuffle are not, so we implement the
-// bounded draw and the shuffle ourselves: the same seed gives the same samples on every platform.
+/// @file
+/// Portable deterministic randomness. std::mt19937_64's output sequence is fixed by the C++
+/// standard, but std::uniform_int_distribution and std::shuffle are not, so we implement the
+/// bounded draw and the shuffle ourselves: the same seed gives the same samples on every platform.
 #pragma once
 
 #include <cstdint>

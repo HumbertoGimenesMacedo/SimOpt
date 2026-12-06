@@ -1,12 +1,13 @@
-// SOR in correction form for a tridiagonal Toeplitz system with Dirichlet data (thesis, Alg. 1).
-//
-//   L_j = sub*y_{j-1} + diag*y_j + sup*y_{j+1} - f_j,           j = 1..M
-//   c_j = -(omega/diag) (L_j + sub*c_{j-1}),  y <- y + c
-//
-// Implementation: one pass over memory per iteration. The correction of iteration n is applied
-// lazily during the residual sweep of iteration n+1 (y_{j+1} += c_{j+1} right before L_j is
-// formed), so the residual, the norm, the new correction and the update are fused into a
-// single loop. The arithmetic is exactly that of Alg. 1 (same operations, same order).
+/// @file
+/// SOR in correction form for a tridiagonal Toeplitz system with Dirichlet data (thesis, Alg. 1).
+///
+///     L_j = sub*y_{j-1} + diag*y_j + sup*y_{j+1} - f_j,           j = 1..M
+///     c_j = -(omega/diag) (L_j + sub*c_{j-1}),  y <- y + c
+///
+/// Implementation: one pass over memory per iteration. The correction of iteration n is applied
+/// lazily during the residual sweep of iteration n+1 (y_{j+1} += c_{j+1} right before L_j is
+/// formed), so the residual, the norm, the new correction and the update are fused into a
+/// single loop. The arithmetic is exactly that of Alg. 1 (same operations, same order).
 #pragma once
 
 #include "simopt/core/solve.hpp"

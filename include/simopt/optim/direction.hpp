@@ -1,7 +1,8 @@
-// Search directions of IGDM-D (thesis, Ch. 6 and Sec. 7.1).
-//
-// Any direction rule may be used: H8Safeguard (a Decorator) enforces (5.10a)-(5.10b) on whatever
-// the inner rule proposes, so the convergence theory (Theorem 6.4 ff.) is unchanged.
+/// @file
+/// Search directions of IGDM-D (thesis, Ch. 6 and Sec. 7.1).
+///
+/// Any direction rule may be used: H8Safeguard (a Decorator) enforces (5.10a)-(5.10b) on whatever
+/// the inner rule proposes, so the convergence theory (Theorem 6.4 ff.) is unchanged.
 #pragma once
 
 #include <memory>

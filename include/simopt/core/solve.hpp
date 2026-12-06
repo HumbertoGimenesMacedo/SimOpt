@@ -1,4 +1,5 @@
-// Contracts between the oracle layer and the solvers (value objects).
+/// @file
+/// Contracts between the oracle layer and the solvers (value objects).
 #pragma once
 
 #include <chrono>

@@ -1,8 +1,9 @@
-// Thomas algorithm for tridiagonal Toeplitz systems T_n(sub, diag, sup) x = d (thesis, Alg. 3).
-//
-// The coefficients are constant, so the elimination multipliers depend only on (sub, diag, sup)
-// and are computed once. Each solve is then a forward and a backward substitution with no
-// divisions and no allocation. The floating-point operations are exactly those of Alg. 3.
+/// @file
+/// Thomas algorithm for tridiagonal Toeplitz systems T_n(sub, diag, sup) x = d (thesis, Alg. 3).
+///
+/// The coefficients are constant, so the elimination multipliers depend only on (sub, diag, sup)
+/// and are computed once. Each solve is then a forward and a backward substitution with no
+/// divisions and no allocation. The floating-point operations are exactly those of Alg. 3.
 #pragma once
 
 #include <cstddef>

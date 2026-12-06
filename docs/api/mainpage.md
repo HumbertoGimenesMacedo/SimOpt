@@ -1,0 +1,49 @@
+# SimOpt API reference
+
+**Inexact first-order methods with general directions for PDE/ODE-constrained optimization**:
+the reference implementation of the ARTEA gradient oracle and the IGDM-D descent framework from
+the doctoral thesis TD008/2026 (ITA/UNIFESP) and the article
+[Macedo & Bueno, *Comp. Appl. Math.* **45**, 413 (2026)](https://doi.org/10.1007/s40314-026-03794-2).
+
+This site documents the C++ library. For building, the command line, the results and how to
+cite, see the [repository on GitHub](https://github.com/HumbertoGimenesMacedo/sim-opt).
+
+![IBFGS recovering a boundary control of the 2-D Laplace equation](laplace_ibfgs.gif)
+
+## The idea in three steps
+
+1. **The oracle.** At the iterate \f$\mathbf{z}_k\f$, ARTEA solves the state and adjoint
+   equations only to residuals \f$R_k\f$ and \f$r_{\psi,k}\f$ with
+   \f$\|R_k\|_2 \le \gamma_{1,k} \|\overline{\nabla}\widetilde{F}(\mathbf{z}_k)\|_2\f$ and
+   \f$\|r_{\psi,k}\|_2 \le \gamma_{2,k} \|\overline{\nabla}\widetilde{F}(\mathbf{z}_k)\|_2\f$
+   (simopt::oracle::ArteaOracle).
+2. **The certificate.** Each problem bounds the gradient error by its residuals,
+   \f$\|\overline{\nabla}\widetilde{F}(\mathbf{z}_k) - \nabla F(\mathbf{z}_k)\|_2 \le D_R \|R_k\|_2 + D_\psi \|r_{\psi,k}\|_2\f$
+   (simopt::problems::Problem::errorConstants), and the certified controller sets
+   \f[
+     \gamma_{1,k} = \frac{\hat\zeta\, w}{D_R}, \qquad
+     \gamma_{2,k} = \frac{\hat\zeta\,(1 - w)}{D_\psi}, \qquad
+     \hat\zeta = \frac{\zeta}{1 + \zeta},
+   \f]
+   so that H.12, \f$\|\overline{\nabla}\widetilde{F}(\mathbf{z}_k) - \nabla F(\mathbf{z}_k)\|_2 \le \zeta \|\nabla F(\mathbf{z}_k)\|_2\f$,
+   holds at every iteration (simopt::oracle::CertifiedGamma).
+3. **The descent.** IGDM-D takes any direction \f$\mathbf{s}_k\f$ that satisfies H.8 and the step
+   of H.13, \f$\mathbf{z}_{k+1} = \mathbf{z}_k + t\,\mathbf{s}_k\f$ (simopt::optim::Igdmd with
+   simopt::optim::SteepestDescent or simopt::optim::Bfgs, guarded by simopt::optim::H8Safeguard).
+
+## Library map
+
+The layers depend only on the ones below them; algorithms publish events and never do I/O.
+
+| Layer | Namespace | Main types |
+|---|---|---|
+| Core | simopt | simopt::Mat, simopt::SolveControl, simopt::SolveReport, simopt::PortableRng |
+| Linear algebra | simopt::linalg | simopt::linalg::ToeplitzThomas, SOR in correction form, restarted GMRES with CGS2 |
+| Problems | simopt::problems | simopt::problems::Problem, simopt::problems::SecondOrderOde, simopt::problems::Laplace2D |
+| Oracles | simopt::oracle | simopt::oracle::GradientOracle, simopt::oracle::ArteaOracle, simopt::oracle::FixedToleranceOracle |
+| Tolerance control | simopt::oracle | simopt::oracle::ToleranceController, simopt::oracle::FixedGamma, simopt::oracle::ScheduledGamma, simopt::oracle::CalibratedGamma, simopt::oracle::CertifiedGamma |
+| Optimization | simopt::optim | simopt::optim::Igdmd, simopt::optim::DirectionRule, simopt::optim::StepRule, simopt::optim::StoppingRule |
+| Instrumentation | simopt::instrument | simopt::instrument::EventBus, simopt::instrument::EventSink, simopt::instrument::IterationEvent |
+| Application | simopt::app | simopt::app::Experiment, simopt::app::IterationRecorder, simopt::app::RunOutput |
+
+Every header begins with a description of its contents; the *Files* page lists them.

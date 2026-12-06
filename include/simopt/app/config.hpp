@@ -1,6 +1,7 @@
-// Input layer: a run is described by one JSON document. Presets are JSON defaults; the user's
-// file and --set overrides are merged on top (RFC 7386 merge patch), and the fully resolved
-// document is stored with the results, so every run can be reproduced exactly.
+/// @file
+/// Input layer: a run is described by one JSON document. Presets are JSON defaults; the user's
+/// file and --set overrides are merged on top (RFC 7386 merge patch), and the fully resolved
+/// document is stored with the results, so every run can be reproduced exactly.
 #pragma once
 
 #include <memory>

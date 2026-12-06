@@ -1,19 +1,23 @@
-// Restarted GMRES with left preconditioning (Saad & Schultz, 1986), as used for the adjoint
-// equation of the Laplace problem (thesis, Sec. 7.3.1).
-//
-// - Arnoldi with classical Gram-Schmidt applied twice (CGS2; Giraud, Langou & Rozloznik, 2005:
-//   orthogonal to working precision, like MGS2, "twice is enough"). Classical GS lets each pass
-//   compute all projections first and then subtract them in ONE sweep over the vector, fused with
-//   the norm of the result, instead of k+1 dependent dot/axpy sweeps. The second pass is done
-//   always or only when the first cancelled more than 1 - 1/sqrt(2) of the norm (Daniel-Gragg-
-//   Kaufman-Stewart criterion). Same Krylov solution in exact arithmetic either way.
-// - Reductions use four independent partial sums: a single accumulator serializes the loop on
-//   the floating-point add latency (~4 cycles per element) and prevents vectorization.
-// - Least-squares problem solved by Givens rotations (same minimizer as a QR solve).
-// - Stopping test on the TRUE, unpreconditioned residual ||b - A x||_2, evaluated at the end of
-//   each restart cycle, so the tolerance means the same thing as for every other solver.
-// - Operator and preconditioner are template parameters: the matrix-free stencil kernels inline.
-// - All storage lives in GmresWorkspace (no allocation in steady state).
+/// @file
+/// Restarted GMRES with left preconditioning (Saad & Schultz, 1986), as used for the adjoint
+/// equation of the Laplace problem (thesis, Sec. 7.3.1).
+///
+/// - Arnoldi with classical Gram-Schmidt applied twice (CGS2; Giraud, Langou & Rozloznik, 2005:
+///
+///     orthogonal to working precision, like MGS2, "twice is enough"). Classical GS lets each pass
+///     compute all projections first and then subtract them in ONE sweep over the vector, fused with
+///     the norm of the result, instead of k+1 dependent dot/axpy sweeps. The second pass is done
+///     always or only when the first cancelled more than 1 - 1/sqrt(2) of the norm (Daniel-Gragg-
+///     Kaufman-Stewart criterion). Same Krylov solution in exact arithmetic either way.
+/// - Reductions use four independent partial sums: a single accumulator serializes the loop on
+///
+///     the floating-point add latency (~4 cycles per element) and prevents vectorization.
+/// - Least-squares problem solved by Givens rotations (same minimizer as a QR solve).
+/// - Stopping test on the TRUE, unpreconditioned residual ||b - A x||_2, evaluated at the end of
+///
+///     each restart cycle, so the tolerance means the same thing as for every other solver.
+/// - Operator and preconditioner are template parameters: the matrix-free stencil kernels inline.
+/// - All storage lives in GmresWorkspace (no allocation in steady state).
 #pragma once
 
 #include <algorithm>

@@ -1,5 +1,6 @@
-// IGDM-D (thesis, Ch. 6): z_{k+1} = z_k + t_k s_k, with s_k from a direction rule that satisfies
-// H.8 and g~_k from an oracle that satisfies H.12. Written once for every problem and direction.
+/// @file
+/// IGDM-D (thesis, Ch. 6): z_{k+1} = z_k + t_k s_k, with s_k from a direction rule that satisfies
+/// H.8 and g~_k from an oracle that satisfies H.12. Written once for every problem and direction.
 #pragma once
 
 #include <functional>

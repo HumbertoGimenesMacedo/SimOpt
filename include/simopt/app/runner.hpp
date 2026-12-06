@@ -1,10 +1,12 @@
-// Output layer: records events in memory during the run (outside the timed solves) and writes a
-// versioned run directory at the end:
-//   run.json          resolved configuration, problem description, summary, build information
-//   iterations.csv    one row per recorded iteration (log-spaced decimation by default)
-//   measurements.csv  measured points and targets
-//   field_u.csv       final state (optional)
-// The Python package simopt_analysis reads only these files.
+/// @file
+/// Output layer: records events in memory during the run (outside the timed solves) and writes a
+/// versioned run directory at the end:
+///
+///     run.json          resolved configuration, problem description, summary, build information
+///     iterations.csv    one row per recorded iteration (log-spaced decimation by default)
+///     measurements.csv  measured points and targets
+///     field_u.csv       final state (optional)
+/// The Python package simopt_analysis reads only these files.
 #pragma once
 
 #include <string>
