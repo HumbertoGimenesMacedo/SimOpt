@@ -25,7 +25,7 @@ jobs:
           - { compiler: clang, cxx: clang++, build: Release, sanitize: "OFF" }
           - { compiler: gcc,   cxx: g++,     build: Debug,   sanitize: "ON"  }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Dependencies
         run: |
           sudo apt-get update
@@ -43,7 +43,7 @@ jobs:
         run: ctest --test-dir build --output-on-failure -j 4
       - name: Python setup
         if: matrix.build == 'Release'
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Python tests (units + end-to-end with the built executable)
@@ -64,7 +64,7 @@ jobs:
       run:
         shell: msys2 {0}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: msys2/setup-msys2@v2
         with:
           msystem: UCRT64
