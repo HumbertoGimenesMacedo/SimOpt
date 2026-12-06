@@ -11,7 +11,7 @@ add_executable(simopt_tests
   test_oracle.cpp
   test_optim.cpp
   test_api.cpp)
-target_link_libraries(simopt_tests PRIVATE simopt_core Catch2::Catch2WithMain)
+target_link_libraries(simopt_tests PRIVATE simopt_core simopt_options Catch2::Catch2WithMain)
 if(SIMOPT_BUILD_APP)
   target_sources(simopt_tests PRIVATE test_app.cpp)
   target_link_libraries(simopt_tests PRIVATE simopt_app)

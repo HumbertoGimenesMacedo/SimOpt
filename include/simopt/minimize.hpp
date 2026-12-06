@@ -46,8 +46,11 @@ struct GammaOptions {
         Scheduled,   ///< gamma_i * schedule(k), schedule(k) -> 0 (Obs. 4.1)
         Custom       ///< your own oracle::ToleranceController (see `custom`)
     } kind = Kind::Auto;
-    oracle::CertifiedGamma::Options certified{};
-    oracle::CalibratedGamma::Options calibrated{};
+    /// zeta = safety * c1'/c2' (H.12). 0.2 is a generic choice (the thesis problems use tuned
+    /// values, 0.1-0.5, in the recommended preset): a smaller zeta asks for tighter solves but
+    /// admits longer steps (Thm. 6.4).
+    oracle::CertifiedGamma::Options certified{.safety = 0.2};
+    oracle::CalibratedGamma::Options calibrated{.safety = 0.2};
     double gamma1 = 0.1, gamma2 = 0.1;      ///< Fixed and Scheduled
     std::function<double(int)> schedule;    ///< Scheduled
     std::string scheduleName = "custom";
@@ -71,7 +74,7 @@ struct DirectionOptions {
         Custom            ///< your own optim::DirectionRule (see `custom`)
     } kind = Kind::Bfgs;
     optim::BfgsOptions bfgs{};
-    /// H.8 constants. nullopt: c1' = c2' = 1 for steepest descent, c1' = 0.5, c2' = 1 otherwise.
+    /// H.8 constants. nullopt: c1' = c2' = 1 for steepest descent, c1' = 0.8, c2' = 1 otherwise.
     std::optional<optim::H8Params> h8;
     /// Custom: called with the design dimension. Its proposals pass through the H.8 safeguard.
     std::function<std::unique_ptr<optim::DirectionRule>(std::size_t)> custom;

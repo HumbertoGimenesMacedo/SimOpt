@@ -42,6 +42,13 @@ jobs:
         run: cmake --build build -j 4
       - name: C++ tests
         run: ctest --test-dir build --output-on-failure -j 4
+      - name: Library package (install, then build the examples as an outside project)
+        if: matrix.build == 'Release'
+        run: |
+          cmake --install build --prefix "$RUNNER_TEMP/simopt"
+          cmake -S examples -B build-examples -G Ninja -DCMAKE_CXX_COMPILER=${{ matrix.cxx }}                 -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/simopt"
+          cmake --build build-examples
+          build-examples/simopt_example_quickstart
       - name: Python setup
         if: matrix.build == 'Release'
         uses: actions/setup-python@v7

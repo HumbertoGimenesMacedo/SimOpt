@@ -110,6 +110,7 @@ GammaOptions parseGamma(const json& g) {
     } else if (type == "calibrated") {
         o.kind = GammaOptions::Kind::Calibrated;
         auto& c = o.calibrated;
+        c = {};  // keys left out take the controller's own defaults, as before the library API
         c.safety = g.value("zeta_safety", c.safety);
         c.errorFeedback = g.value("error_feedback", c.errorFeedback);
         c.feedbackTarget = g.value("feedback_target", c.feedbackTarget);
@@ -124,6 +125,7 @@ GammaOptions parseGamma(const json& g) {
     } else if (type == "certified") {
         o.kind = GammaOptions::Kind::Certified;
         auto& c = o.certified;
+        c = {};
         c.safety = g.value("zeta_safety", c.safety);
         c.costSplit = g.value("cost_split", c.costSplit);
         c.maxInflation = g.value("max_inflation", c.maxInflation);

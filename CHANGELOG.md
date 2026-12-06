@@ -12,9 +12,30 @@ and the project uses [semantic versioning](https://semver.org/).
   unchanged (checked by `experiments/regression.py` on the 24 validation runs).
 - `--out` accepts any directory name (it is passed to the configuration as a JSON string).
 
+- The thesis problems (`SecondOrderOde`, `Laplace2D`) are written against the public contract
+  (no base class); the JSON layer only translates a configuration into `simopt::Options`.
+- The library installs as a CMake package; SimOpt's warning and architecture flags are no longer
+  passed on to projects that link it.
+
 ### Added
 
+- **Library API for your own problems**: the `simopt::ReducedProblem` concept (state, adjoint,
+  objective, gradient and your own solvers; optional members detected at compile time),
+  `simopt::minimize` / `simopt::Minimizer` with `simopt::Options` for every choice of the thesis
+  (oracle, γ controller, direction, step, stopping rule), user-defined directions and γ
+  controllers, iteration callbacks that can stop the run, and the tools `checkGradient`,
+  `referenceGradient`, `estimateCurvature` and `admissibleStep`.
+- Constant and diminishing steps are tested; a constant step can be checked against the H.13
+  bound (`StepOptions::checkAdmissible`, `step.check_admissible`).
+- `find_package(SimOpt 3)` / `FetchContent` with the target `SimOpt::core`; `examples/` with a
+  problem written from scratch; a tutorial on the API site; CI builds the examples against the
+  installed package.
 - `experiments/regression.py`: bit-for-bit regression of the optimization path.
+
+### Fixed
+
+- A solver that reports no work is charged its iterations in the certified controller's
+  cost split (before, the split was undefined for such solvers).
 
 ## [2.0.0] — 2026-12-05
 

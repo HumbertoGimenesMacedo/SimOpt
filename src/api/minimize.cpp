@@ -32,7 +32,7 @@ private:
 optim::H8Params h8Of(const DirectionOptions& d) {
     if (d.h8) return *d.h8;
     optim::H8Params p;
-    p.c1p = d.kind == DirectionOptions::Kind::SteepestDescent ? 1.0 : 0.5;  // -g~ meets (5.10a) with c1' = 1
+    p.c1p = d.kind == DirectionOptions::Kind::SteepestDescent ? 1.0 : 0.8;  // -g~ meets (5.10a) with c1' = 1
     p.c2p = 1.0;
     return p;
 }

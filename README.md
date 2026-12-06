@@ -14,6 +14,7 @@ Reference implementation of the ARTEA gradient oracle and the IGDM-D descent fra
 [![License: MIT](https://img.shields.io/badge/license-MIT-0072B2.svg)](LICENSE)
 
 [Quick start](#quick-start) ·
+[Your own problem](#your-own-problem) ·
 [The problems](#the-problems) ·
 [How it works](#how-it-works) ·
 [Results](#results) ·
@@ -126,6 +127,40 @@ python experiments/gallery.py --videos            # every figure and video of th
 See [`python/README.md`](python/README.md).
 
 </details>
+
+## Your own problem
+
+SimOpt is also a C++ library. Write your state and adjoint equations with your own solvers as a
+plain type, and the oracle, the tolerance control and the descent method of the thesis are yours:
+
+```cpp
+#include <simopt/minimize.hpp>
+
+struct MyProblem {                       // any type with these members is a simopt::ReducedProblem
+    struct State { simopt::Vec u, psi; };  // what a solve changes (and its warm start)
+    std::size_t designDim() const;
+    State makeState() const;
+    simopt::SolveReport solveState(const simopt::Vec& z, const simopt::SolveControl& ctl, State& s) const;    // ||R|| < ctl.tol
+    simopt::SolveReport solveAdjoint(const simopt::Vec& z, const simopt::SolveControl& ctl, State& s) const;
+    double objective(const simopt::Vec& z, const State& s) const;
+    void gradient(const simopt::Vec& z, const State& s, simopt::Vec& g) const;
+};
+
+auto r = simopt::minimize(MyProblem{/*...*/}, z0);                    // IBFGS + ARTEA
+auto s = simopt::minimize(problem, z0, simopt::Options::igd(), [](const simopt::IterationEvent& e) {
+    return e.gradNorm > 1e-6;                                           // a callback can stop the run
+});
+```
+
+Every choice of the thesis is an option: exact or ARTEA gradients; certified, calibrated, fixed,
+scheduled or your own tolerance controller; steepest descent, BFGS or your own direction (always
+under the H.8 safeguard); theory, constant or diminishing steps. `simopt::checkGradient` tests the
+adjoint against finite differences. Link with `find_package(SimOpt 3)` and `SimOpt::core`, or
+fetch it with `FetchContent`.
+
+The [tutorial](https://humbertogimenesmacedo.github.io/sim-opt/tutorial.html) builds a complete
+example step by step ([`examples/`](examples)); the two thesis problems below are written against
+the same contract.
 
 ## The problems
 
