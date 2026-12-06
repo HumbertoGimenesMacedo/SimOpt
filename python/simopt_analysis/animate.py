@@ -1,0 +1,342 @@
+"""Animation of an optimization run: the state approaching the measurements, iteration by iteration.
+
+Input: a run directory written with ``output.snapshots = n`` (snapshots.csv: the state field at
+n log-spaced iterations per decade). Output: an H.264 MP4 and, optionally, a palette-optimized GIF
+(GitHub renders GIFs inline in a README).
+
+Smoothness. The snapshots are log-spaced in k, but the state changes very unevenly: most of the
+visible motion happens in a few early iterations, the last decades only polish digits. Video time
+is therefore mapped to snapshots by a blend of the field's arc length (constant visual speed, so
+nothing jumps) and log k (so the late phase still takes some time and the convergence panel moves
+on), with an ease-in/ease-out at both ends; between two snapshots the field is interpolated
+linearly. The iteration counter, F and the gradient norm are interpolated in log scale."""
+from __future__ import annotations
+
+import shutil
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+import matplotlib as mpl
+import matplotlib.pyplot as plt
+from matplotlib.animation import FFMpegWriter
+from matplotlib.legend_handler import HandlerBase
+from matplotlib.patches import Rectangle
+
+from . import style
+from .io import load_run
+
+# palette (Okabe-Ito order as in style.py)
+BLUE, VERMILION, GREEN, SKY = "#0072B2", "#D55E00", "#009E73", "#56B4E9"
+INK, MUTED, GRID, PAPER = "#1d1d1f", "#6e6e73", "#e5e5ea", "#ffffff"
+
+
+@dataclass
+class Snapshots:
+    k: np.ndarray
+    elapsed: np.ndarray
+    objective: np.ndarray
+    grad_norm: np.ndarray
+    z: np.ndarray        # (n, nz)
+    u: np.ndarray        # (n, rows) or (n, cols, rows)
+    x: np.ndarray        # node coordinates (per axis)
+    rows: int
+    cols: int
+
+
+def read_snapshots(run_dir) -> Snapshots:
+    path = Path(run_dir) / "snapshots.csv"
+    with open(path) as f:
+        head = f.readline()
+        x = np.array([float(v) for v in f.readline().split(",")])
+        data = np.loadtxt(f, delimiter=",", ndmin=2)
+    meta = dict(kv.split("=") for kv in head[1:].split() if "=" in kv)
+    rows, cols, nz = int(meta["rows"]), int(meta["cols"]), int(meta["nz"])
+    u = data[:, 4 + nz:]
+    u = u.reshape(len(data), cols, rows) if cols > 1 else u
+    return Snapshots(k=data[:, 0].astype(int), elapsed=data[:, 1], objective=data[:, 2],
+                     grad_norm=data[:, 3], z=data[:, 4:4 + nz], u=u, x=x, rows=rows, cols=cols)
+
+
+def _ease(t):
+    """Smootherstep: zero velocity and acceleration at both ends."""
+    return t * t * t * (t * (6 * t - 15) + 10)
+
+
+def timeline(s: Snapshots, frames: int, w_arc: float = 0.55) -> np.ndarray:
+    """Fractional snapshot index for each video frame (monotone, eased)."""
+    n = len(s.k)
+    if n == 1:
+        return np.zeros(frames)
+    flat = s.u.reshape(n, -1)
+    step = np.linalg.norm(np.diff(flat, axis=0), axis=1)
+    arc = np.concatenate([[0.0], np.cumsum(step)])
+    arc = arc / arc[-1] if arc[-1] > 0 else np.linspace(0, 1, n)
+    lk = np.log10(s.k + 1.0)
+    lk = (lk - lk[0]) / (lk[-1] - lk[0]) if lk[-1] > lk[0] else np.linspace(0, 1, n)
+    prog = w_arc * arc + (1 - w_arc) * lk
+    prog = np.maximum.accumulate(prog)
+    target = _ease(np.linspace(0.0, 1.0, frames))
+    return np.interp(target, prog, np.arange(n, dtype=float))
+
+
+def _lerp(a, i):
+    i0 = int(np.floor(i))
+    i1 = min(i0 + 1, len(a) - 1)
+    t = i - i0
+    return (1 - t) * a[i0] + t * a[i1]
+
+
+def _loglerp(a, i):
+    return 10 ** _lerp(np.log10(np.maximum(a, 1e-300)), i)
+
+
+def _rc(scale=1.0):
+    """The figures' style (style.py: LaTeX, Latin Modern) at video sizes."""
+    base = 15 * scale
+    tex_ok = style.use(base=base)
+    mpl.rcParams.update({
+        "figure.constrained_layout.use": False, "savefig.bbox": None,
+        "axes.labelsize": base, "xtick.labelsize": base * 0.8, "ytick.labelsize": base * 0.8,
+        "legend.fontsize": base * 0.85, "text.color": INK, "axes.labelcolor": INK,
+        "axes.edgecolor": MUTED, "xtick.color": MUTED, "ytick.color": MUTED,
+        "grid.color": GRID, "grid.linewidth": 0.8, "axes.linewidth": 0.9,
+        "xtick.major.width": 0.9, "ytick.major.width": 0.9,
+        "figure.facecolor": PAPER, "axes.facecolor": PAPER, "savefig.facecolor": PAPER,
+        "lines.solid_capstyle": "round", "figure.dpi": 100,
+    })
+    return tex_ok
+
+
+def _sci(v: float, digits: int = 2) -> str:
+    """v in LaTeX scientific notation, e.g. 1.23\\times 10^{-6}."""
+    if not np.isfinite(v) or v == 0:
+        return "0"
+    e = int(np.floor(np.log10(abs(v))))
+    m = v / 10 ** e
+    if round(m, digits) >= 10:
+        m, e = m / 10, e + 1
+    return f"{m:.{digits}f}" + r"\times 10^{" + str(e) + "}"
+
+
+def _history_axes(fig, rect_g, rect_f, s: Snapshots, tol):
+    """Right-hand panels: gradient norm and objective vs k + 1, full path pale, travelled path bold."""
+    k1 = s.k + 1.0
+    axg = fig.add_axes(rect_g)
+    axf = fig.add_axes(rect_f, sharex=axg)
+    for ax, y, lab in ((axg, s.grad_norm, style.GRAD_NORM), (axf, s.objective, r"$F(z_k)$")):
+        ax.plot(k1, y, color=GRID, linewidth=2.2, zorder=1)
+        ax.set_xscale("log")
+        ax.set_yscale("log")
+        ax.set_ylabel(lab)
+        ax.minorticks_off()
+    if tol:
+        axg.axhline(tol, color=MUTED, linewidth=1.0, linestyle=(0, (2, 3)), zorder=0)
+        axg.annotate("tolerance", (k1[0], tol), xytext=(2, 4), textcoords="offset points",
+                     fontsize="x-small", color=MUTED)
+    axf.set_xlabel("iteration $k + 1$")
+    plt.setp(axg.get_xticklabels(), visible=False)
+    lg, = axg.plot([], [], color=VERMILION, linewidth=2.4, zorder=2)
+    dg, = axg.plot([], [], "o", color=VERMILION, markersize=8, markeredgecolor="white", markeredgewidth=1.5, zorder=3)
+    lf, = axf.plot([], [], color=BLUE, linewidth=2.4, zorder=2)
+    df_, = axf.plot([], [], "o", color=BLUE, markersize=8, markeredgecolor="white", markeredgewidth=1.5, zorder=3)
+
+    def update(i):
+        j = int(np.floor(i))
+        kk = _loglerp(k1, i)
+        g, F = _loglerp(s.grad_norm, i), _loglerp(s.objective, i)
+        lg.set_data(np.append(k1[:j + 1], kk), np.append(s.grad_norm[:j + 1], g))
+        lf.set_data(np.append(k1[:j + 1], kk), np.append(s.objective[:j + 1], F))
+        dg.set_data([kk], [g])
+        df_.set_data([kk], [F])
+        return kk - 1, g, F
+
+    return update
+
+
+def _title(fig, run, certified: bool):
+    prob = {"ode": r"parameter identification in a 1-D boundary-value problem",
+            "laplace": r"boundary control of the 2-D Laplace equation"}[run.problem]
+    fig.text(0.04, 0.95, r"\textbf{SimOpt} $\cdot$ " + prob, fontsize=23, color=INK, va="top")
+    sub = rf"{run.method.upper()} with ARTEA"
+    if certified:
+        sub += r" and certified $\gamma$ (H.12 at every iteration)"
+    sub += rf" $\cdot$ $M = {run.M}$"
+    fig.text(0.04, 0.885, sub, fontsize=15, color=MUTED, va="top")
+
+
+class _Hud:
+    """Bottom line: iteration, gradient norm, objective, wall time, each at a fixed position."""
+    X = (0.04, 0.24, 0.47, 0.68)
+
+    def __init__(self, fig):
+        # the numbers change in every frame: typeset by mathtext in Computer Modern (the font of
+        # the LaTeX labels) instead of one LaTeX run per frame and field
+        self.t = [fig.text(x, 0.025, "", fontsize=15, color=INK, va="bottom", usetex=False) for x in self.X]
+
+    def set(self, k, g, F, t):
+        kk = f"{int(round(k)):,}".replace(",", r"\,")
+        self.t[0].set_text(rf"$\mathrm{{iteration}}\ k = {kk}$")
+        self.t[1].set_text(rf"$\left\|\widetilde{{\nabla}} F(z_k)\right\|_2 = {_sci(g)}$")
+        self.t[2].set_text(rf"$F(z_k) = {_sci(F)}$")
+        self.t[3].set_text(rf"$\mathrm{{wall\ time}}\ {t:.3f}\ \mathrm{{s}}$")
+
+
+class _GradientHandle(HandlerBase):
+    """Legend key of a colour-mapped surface: a small strip of its colormap."""
+
+    def __init__(self, cmap, n: int = 24):
+        super().__init__()
+        self.cmap, self.n = cmap, n
+
+    def create_artists(self, legend, orig, x0, y0, width, height, fontsize, trans):
+        w = width / self.n
+        return [Rectangle((x0 + j * w, y0), w * 1.02, height, facecolor=self.cmap(j / (self.n - 1)),
+                          edgecolor="none", transform=trans) for j in range(self.n)]
+
+
+def gif_from_mp4(mp4, gif=None, width: int = 960, fps: int = 15, budget_mb: float = 6.0) -> Path:
+    """Palette-optimised GIF of an MP4 (for README pages, which cannot embed repository videos).
+    Steps width and frame rate down until the file fits budget_mb."""
+    mp4 = Path(mp4)
+    gif = Path(gif) if gif else mp4.with_suffix(".gif")
+    for w, f in ((width, fps), (int(width * 0.875), fps), (int(width * 0.875), 12), (int(width * 0.75), 12),
+                 (int(width * 0.75), 10), (int(width * 0.625), 10)):
+        vf = f"fps={f},scale={w}:-1:flags=lanczos"
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(mp4), "-vf",
+                        f"{vf},split[a][b];[a]palettegen=max_colors=160:stats_mode=diff[p];"
+                        f"[b][p]paletteuse=dither=sierra2_4a:diff_mode=rectangle", str(gif)], check=True)
+        if gif.stat().st_size <= budget_mb * 2**20:
+            break
+    return gif
+
+
+def animate(run_dir, out, seconds: float = 12.0, fps: int = 30, hold: float = 2.5, size=(1280, 720),
+            gif: bool = True, gif_width: int = 960, gif_fps: int = 15, azimuth=(-128.0, -100.0),
+            scale: float = 1.5):
+    """Writes out.mp4 (and out.gif). The layout is designed at ``size`` pixels and rendered at
+    ``scale`` times that resolution (default 1920 x 1080, every element sharper, same layout).
+    Returns the written paths."""
+    if shutil.which("ffmpeg") is None:
+        raise RuntimeError("ffmpeg not found on PATH")
+    run = load_run(run_dir)
+    s = read_snapshots(run_dir)
+    m = run.measurements
+    tol = run.config["stop"].get("grad_tol")
+    _rc()
+    dpi = 100
+    fig = plt.figure(figsize=(size[0] / dpi, size[1] / dpi), dpi=dpi)
+    frames = int(round(seconds * fps))
+    idx = np.concatenate([timeline(s, frames), np.full(int(round(hold * fps)), len(s.k) - 1.0)])
+    history = _history_axes(fig, [0.70, 0.50, 0.27, 0.32], [0.70, 0.14, 0.27, 0.32], s, tol)
+    _title(fig, run, run.record.get("tolerance_controller", "").startswith("certified"))
+    hud = _Hud(fig)
+
+    if s.cols == 1:  # ---------------------------------------------------------- 1-D curve
+        ax = fig.add_axes([0.07, 0.17, 0.56, 0.63])
+        x = s.x
+        lo = min(s.u.min(), m["target"].min()) if m is not None else s.u.min()
+        hi = max(s.u.max(), m["target"].max()) if m is not None else s.u.max()
+        pad = 0.06 * (hi - lo)
+        ax.set_xlim(x[0], x[-1])
+        ax.set_ylim(lo - pad, hi + pad)
+        ax.set_xlabel("$x$")
+        ax.set_ylabel("$u(x)$")
+        ax.plot(x, s.u[0], color=MUTED, linewidth=1.2, linestyle=(0, (4, 3)), label="initial guess $z_0$", zorder=1)
+        ghosts = [ax.plot([], [], color=SKY, linewidth=1.2, alpha=a, zorder=2)[0] for a in (0.15, 0.3, 0.5)]
+        line, = ax.plot([], [], color=BLUE, linewidth=3.0, label="state $u(x; z_k)$", zorder=4)
+        mi = np.searchsorted(x, m["x"].to_numpy()) if m is not None else []
+        stems = ax.vlines(m["x"], m["target"], m["target"], color=VERMILION, linewidth=1.4, alpha=0.8, zorder=3)
+        ax.plot(m["x"], m["target"], "o", color=VERMILION, markersize=9, markeredgecolor="white",
+                markeredgewidth=1.6, label="measurements $u^*$", zorder=5)
+        ax.legend(loc="upper left", ncol=3, bbox_to_anchor=(0.0, 1.08), handlelength=1.6)
+        trail = []
+
+        def draw(i):
+            u = _lerp(s.u, i)
+            line.set_data(x, u)
+            trail.append(u)
+            for gi, g in enumerate(ghosts):
+                lag = (len(ghosts) - gi) * 4
+                if len(trail) > lag:
+                    g.set_data(x, trail[-1 - lag])
+            segs = [[(xi, ti), (xi, u[j])] for xi, ti, j in zip(m["x"], m["target"], mi)]
+            stems.set_segments(segs)
+    else:  # ------------------------------------------------------------------- 2-D surface
+        from mpl_toolkits.mplot3d import Axes3D  # noqa: F401
+        ax = fig.add_axes([0.0, 0.06, 0.68, 0.82], projection="3d", computed_zorder=False)
+        X, Y = np.meshgrid(s.x, s.x, indexing="ij")
+        lo = min(s.u.min(), m["target"].min())
+        # the z axis (and the colour scale) follows the surface: the initial guess can be ten times
+        # higher than the data, the final fit would look flat on that scale. The per-frame top is
+        # smoothed forwards and backwards (zero lag), so the zoom is as smooth as the motion.
+        raw = np.array([max(_lerp(s.u, i).max(), m["target"].max()) for i in idx])
+        top = raw.copy()
+        for _ in range(2):
+            for rng in (range(1, len(top)), range(len(top) - 2, -1, -1)):
+                for j in rng:
+                    top[j] = 0.92 * top[j - 1 if rng.step == 1 else j + 1] + 0.08 * top[j]
+        top = np.maximum(top, raw) * 1.08
+        cmap = mpl.colormaps["cividis"]
+        frame = {"n": 0}
+        ax.set_xlabel("$x$", labelpad=6)
+        ax.set_ylabel("$y$", labelpad=6)
+        ax.set_zlabel("$u$", labelpad=6)
+        for a in (ax.xaxis, ax.yaxis, ax.zaxis):
+            a.pane.set_facecolor("#f5f5f7")
+            a.pane.set_edgecolor(GRID)
+            a._axinfo["grid"]["color"] = GRID
+        ax.tick_params(labelsize=11, colors=MUTED)
+        mx, my, mt = m["x"].to_numpy(), m["y"].to_numpy(), m["target"].to_numpy()
+        h = s.x[1] - s.x[0]
+        ci, ri = np.rint(mx / h).astype(int), np.rint(my / h).astype(int)
+        state = {"surf": None, "stems": None}
+        ax.scatter(mx, my, mt, s=16, color=VERMILION, edgecolor="white", linewidth=0.5, depthshade=False,
+                   zorder=10, label="measurements $u^*$")
+        from matplotlib.patches import Patch
+        h0, l0 = ax.get_legend_handles_labels()
+        surf_handle = Patch(facecolor=cmap(0.55), edgecolor="none")
+        ax.legend(h0 + [surf_handle], l0 + ["state $u(x, y; z_k)$"], loc="upper left",
+                  bbox_to_anchor=(0.08, 0.98), handler_map={surf_handle: _GradientHandle(cmap)})
+
+        def draw(i):
+            U = _lerp(s.u, i)
+            zt = top[min(frame["n"], len(top) - 1)]
+            frame["n"] += 1
+            ax.set_zlim(lo, zt)
+            norm = mpl.colors.Normalize(lo, zt)
+            if state["surf"] is not None:
+                state["surf"].remove()
+                state["stems"].remove()
+            state["surf"] = ax.plot_surface(X, Y, U, facecolors=cmap(norm(U)), rstride=1, cstride=1,
+                                            linewidth=0.15, edgecolor=(1, 1, 1, 0.25), antialiased=True,
+                                            shade=False, zorder=1)
+            from mpl_toolkits.mplot3d.art3d import Line3DCollection
+            segs = [[(a, b, t), (a, b, U[c, r])] for a, b, t, c, r in zip(mx, my, mt, ci, ri)]
+            state["stems"] = ax.add_collection3d(Line3DCollection(segs, colors=VERMILION, linewidths=1.0,
+                                                                  alpha=0.7, zorder=9))
+            f = (i / max(len(s.k) - 1, 1))
+            ax.view_init(elev=24, azim=azimuth[0] + (azimuth[1] - azimuth[0]) * f)
+
+    out = Path(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    mp4 = out.with_suffix(".mp4")
+    writer = FFMpegWriter(fps=fps, codec="libx264", bitrate=-1,
+                          extra_args=["-pix_fmt", "yuv420p", "-crf", "18", "-preset", "slow", "-movflags", "+faststart"])
+    with writer.saving(fig, str(mp4), dpi=dpi * scale):
+        prev = None
+        for fi, i in enumerate(idx):
+            if fi > 0 and i == prev and fi > frames:  # hold: repeat the last frame
+                writer.grab_frame()
+                continue
+            draw(i)
+            k, g, F = history(i)
+            hud.set(k, g, F, _loglerp(np.maximum(s.elapsed, 1e-6), i))
+            writer.grab_frame()
+            prev = i
+    plt.close(fig)
+    written = [mp4]
+    if gif:
+        written.append(gif_from_mp4(mp4, width=gif_width, fps=gif_fps))
+    return written

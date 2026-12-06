@@ -43,6 +43,33 @@ private:
     std::vector<IterationRow> rows_;
 };
 
+/// State snapshots for animations: the state field at log-spaced iterations, `perDecade` per decade
+/// of k (k = 0 and the last iterate included). Each snapshot is the state ARTEA accepted at z_k.
+class SnapshotRecorder final : public instrument::EventSink {
+public:
+    struct Snapshot {
+        int k;
+        double elapsed, objective, gradNorm;
+        Vec z, u;
+    };
+    SnapshotRecorder(const problems::Problem& p, const oracle::GradientOracle& o, int perDecade);
+    bool wantsIteration(int k) const override { return k == next_; }
+    void onIteration(const instrument::IterationEvent& e) override;
+    const std::vector<Snapshot>& snapshots() const { return snaps_; }
+    /// field layout of the snapshots (rows, cols, node coordinates), from the last one
+    const problems::Field& layout() const { return layout_; }
+
+private:
+    void advance(int k);
+    const problems::Problem& p_;
+    const oracle::GradientOracle& o_;
+    int perDecade_;
+    int next_ = 0;
+    long j_ = 0;  ///< next k = round(10^(j/perDecade))
+    std::vector<Snapshot> snaps_;
+    problems::Field layout_;
+};
+
 struct RunOutput {
     instrument::RunSummary summary;
     json record;  ///< contents of run.json

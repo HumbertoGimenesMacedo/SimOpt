@@ -1,6 +1,8 @@
 // Input layer: presets, overrides and the builder.
 #include <catch2/catch_test_macros.hpp>
 
+#include <cmath>
+
 #include "simopt/app/config.hpp"
 #include "simopt/app/runner.hpp"
 
@@ -84,4 +86,28 @@ TEST_CASE("Changing the gamma type replaces the preset's gamma block", "[app]") 
                             {"oracle", {{"gamma", {{"type", "certified"}}}}}});
     CHECK(c["oracle"]["gamma"]["type"] == "certified");
     CHECK_FALSE(c["oracle"]["gamma"].contains("gamma1"));
+}
+
+TEST_CASE("Snapshots are log-spaced, include k = 0 and the last iterate", "[app]") {
+    for (const char* prob : {"ode", "laplace"}) {
+        json user = {{"preset", "recommended"}, {"method", "ibfgs"}, {"problem", {{"type", prob}, {"M", 16}}},
+                     {"stop", {{"grad_tol", 1e-5}}}, {"output", {{"dir", ""}}}};
+        const json c = resolve(user);
+        instrument::EventBus bus;
+        Experiment e = build(c, &bus);
+        SnapshotRecorder snaps(*e.problem, *e.oracle, 10);
+        bus.subscribe(snaps);
+        const auto s = e.optimizer->run(e.z0);
+        const auto& v = snaps.snapshots();
+        REQUIRE(v.size() >= 2);
+        CHECK(v.front().k == 0);
+        CHECK(v.back().k == s.iterations - 1);
+        for (std::size_t i = 1; i < v.size(); ++i) CHECK(v[i].k > v[i - 1].k);
+        // 10 per decade: about 10 log10(k_last) + 1 snapshots (rounding merges a few small k)
+        const double expect = 10.0 * std::log10(static_cast<double>(v.back().k)) + 2.0;
+        CHECK(static_cast<double>(v.size()) <= expect + 1.0);
+        const auto L = snaps.layout();
+        for (const auto& sn : v) CHECK(sn.u.size() == static_cast<std::size_t>(L.rows) * L.cols);
+        CHECK(v.back().u == e.problem->stateField(e.oracle->workspace()).values);
+    }
 }

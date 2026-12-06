@@ -610,3 +610,17 @@ Critérios, nesta ordem: (1) não alterar método nem teoria; (2) desempenho; (3
 * GMRES: Arnoldi por Gram–Schmidt clássico duas vezes (CGS2) com varredura fundida; reduções com
   quatro acumuladores. AF1: resoluções de coluna intercaladas de quatro em quatro.
 * O preset `recommended` é o padrão; todos os seus valores vêm dos estudos em `experiments/`.
+* Divisão do orçamento de erro do γ certificado (`cost_split`): o padrão `work` usa o trabalho
+  contado pelos solvers (`SolveReport::work`, em flops, com peso de latência nas recorrências de
+  Thomas do pré-condicionador do GMRES) em vez do tempo de relógio; o run fica determinístico
+  (mesmo número de iterações em toda repetição). `measured` e `equal` continuam disponíveis.
+* Instantâneos para animação: `output.snapshots = n` liga o `SnapshotRecorder` (um `EventSink`),
+  que guarda z e o estado u em k = 0, round(10^(j/n)) e na última iteração, em
+  `snapshots.csv`. Só copia vetores nessas iterações; com `n = 0` (padrão) não é assinado.
+* Pós-processamento implementado (`python/simopt_analysis`): `style.py` (LaTeX via `text.usetex`
+  com Latin Modern e amsmath, Okabe–Ito com marcador e tracejado redundantes, PDF vetorial + PNG
+  600 dpi; sem LaTeX instalado cai para mathtext), `figures.py` (convergência, grade tese ×
+  recommended, custo por parte, tolerâncias do ARTEA, soluções, razão da H.12, estudos de
+  parâmetros), `animate.py` (vídeo MP4 1080p e GIF da otimização: linha do tempo por comprimento
+  de arco e log k com suavização, zoom suave no Laplace) e `experiments/gallery.py`, que
+  regenera todas as figuras de `docs/figures` e os vídeos de `docs/media`.

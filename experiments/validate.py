@@ -69,12 +69,12 @@ def speedup_figure(df: pd.DataFrame):
                label="thesis (Sec. 7.1)", zorder=3)
     ax.scatter(rc, y, s=34, marker="s", color=style.PALETTE[0], label="recommended", zorder=3)
     for yi, a, b in zip(y, th, rc):
-        ax.annotate(f"{a / b:.0f}×" if a / b >= 10 else f"{a / b:.1f}×", (max(a, b), yi),
+        ax.annotate((f"{a / b:.0f}" if a / b >= 10 else f"{a / b:.1f}") + style.TIMES, (max(a, b), yi),
                     xytext=(5, 0), textcoords="offset points", va="center", fontsize="small",
                     color=style.INK_MUTED)
-    ax.set_yticks(y, [f"{'ODE' if p == 'ode' else 'Laplace'}  M={M}  {m.upper()}" for p, M, m in cases])
+    ax.set_yticks(y, [f"{'ODE' if p == 'ode' else 'Laplace'}, $M = {M}$, {m.upper()}" for p, M, m in cases])
     ax.set_xscale("log")
-    ax.set_xlabel("Wall time to $\\|\\widetilde{\\nabla} F\\| \\leq 10^{-6}$ (s)")
+    ax.set_xlabel(r"Wall time to $\left\|\widetilde{\nabla} F(z_k)\right\|_2 \leq 10^{-6}$ (s)")
     ax.grid(axis="y", visible=False)
     ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=2)
     return fig
@@ -98,7 +98,7 @@ def convergence_figure(prob: str, M: int):
     ax.set_yscale("log")
     ax.axhline(1e-6, color=style.INK_MUTED, linewidth=0.6, linestyle=(0, (2, 2)), zorder=0)
     ax.set_xlabel("Wall time (s)")
-    ax.set_ylabel(r"$\|\widetilde{\nabla} F(z_k)\|$")
+    ax.set_ylabel(style.GRAD_NORM)
     ax.legend(loc="upper right", fontsize="x-small", ncol=1)
     return fig
 

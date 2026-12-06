@@ -1,4 +1,4 @@
-"""Command line: ``python -m simopt_analysis {summary,plot} RUN_DIR...``."""
+"""Command line: ``python -m simopt_analysis {summary,plot,animate} RUN_DIR...``."""
 from __future__ import annotations
 
 import argparse
@@ -20,7 +20,20 @@ def main(argv=None) -> int:
     p.add_argument("--out", default="figures")
     p.add_argument("--width", default="single")
     p.add_argument("--sans", action="store_true", help="sans-serif fonts (slides)")
+    v = sub.add_parser("animate", help="video of a run written with output.snapshots > 0")
+    v.add_argument("run")
+    v.add_argument("--out", help="output path without extension (default RUN/animation)")
+    v.add_argument("--seconds", type=float, default=12.0)
+    v.add_argument("--fps", type=int, default=30)
+    v.add_argument("--no-gif", action="store_true")
     a = ap.parse_args(argv)
+
+    if a.cmd == "animate":
+        from .animate import animate
+        for w in animate(a.run, a.out or Path(a.run) / "animation", seconds=a.seconds, fps=a.fps,
+                         gif=not a.no_gif):
+            print(w)
+        return 0
 
     runs = load_runs(*a.runs)
     if not runs:

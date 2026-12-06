@@ -129,7 +129,7 @@ json presetDefaults(const std::string& preset, const std::string& problem, const
     c["stop"] = {{"grad_tol", 1e-6}, {"max_iters", 100000000}, {"max_time", 86400.0},
                  {"divergence_factor", 100.0}, {"stop_if_not_certified", false}};
     c["output"] = {{"dir", ""}, {"iterations", true}, {"every", "auto"}, {"fields", true},
-                   {"reference_gradient", true}, {"check_h12_every", 0}};
+                   {"reference_gradient", true}, {"check_h12_every", 0}, {"snapshots", 0}};
     return c;
 }
 
@@ -185,7 +185,7 @@ const KeySet& sectionKeys(const std::string& section, const std::string& variant
         {"step", {"type", "t", "b", "theta", "adapt", "lipschitz", "zeta", "theta_value", "adapt_value",
                   "zeta_value", "factor_value", "t_value"}},
         {"stop", {"grad_tol", "max_iters", "max_time", "divergence_factor", "stop_if_not_certified"}},
-        {"output", {"dir", "iterations", "every", "fields", "reference_gradient", "check_h12_every"}},
+        {"output", {"dir", "iterations", "every", "fields", "reference_gradient", "check_h12_every", "snapshots"}},
     };
     const std::string id = variant.empty() ? section : section + "/" + variant;
     const auto it = keys.find(id);

@@ -192,38 +192,42 @@ of Alg. 7 is kept.
 ## Validation: `thesis` vs `recommended`
 
 `experiments/validate.py` runs both presets for every method, problem and M ∈ {32, 64} with
-`ε = 10⁻⁶` (same code, same machine; figures in `docs/figures/`). `‖∇F‖` is the exact gradient
+`ε = 10⁻⁶` (same code, same machine, median of the repeats; figures in `docs/figures/`,
+drawn by `experiments/gallery.py`). `‖∇F‖` is the exact gradient
 norm at the final point.
 
 ![speedup](figures/speedup.png)
 
 | problem | M | method | thesis s | recommended s | speed-up | thesis ‖∇F‖ | recommended ‖∇F‖ |
 |---|---|---|---|---|---|---|---|
-| ODE | 32 | GD | 9.87 | 4.45 | 2.2× | 1.00e-6 | 1.00e-6 |
-| ODE | 32 | IGD | 4.64 | 2.08 | 2.2× | **1.77e-6** | 1.00e-6 |
-| ODE | 32 | IBFGS | 2.56 | 1.21 | 2.1× | 1.00e-6 | 1.00e-6 |
-| ODE | 64 | GD | 93.0 | 24.0 | 3.9× | 1.00e-6 | 1.00e-6 |
-| ODE | 64 | IGD | 51.2 | 7.60 | 6.7× | **2.12e-6** | 1.00e-6 |
-| ODE | 64 | IBFGS | 119 | 7.67 | 16× | 1.00e-6 | 1.00e-6 |
-| Laplace | 32 | GD | 4.01 | 2.48 | 1.6× | 9.99e-7 | 1.00e-6 |
-| Laplace | 32 | IGD | 0.60 | 0.59 | 1.0× | **1.48e-6** | 9.99e-7 |
-| Laplace | 32 | IBFGS | 0.20 | 0.10 | 2.0× | 9.86e-7 | 9.89e-7 |
-| Laplace | 64 | GD | 57.8 | 27.1 | 2.1× | 9.99e-7 | 9.99e-7 |
-| Laplace | 64 | IGD | 6.18 | 6.22 | 1.0× | **1.34e-6** | 1.00e-6 |
-| Laplace | 64 | IBFGS | 1.34 | 0.78 | 1.7× | 9.92e-7 | 9.82e-7 |
+| ODE | 32 | GD | 10.2 | 3.57 | 2.8× | 1.00e-6 | 1.00e-6 |
+| ODE | 32 | IGD | 5.37 | 1.21 | 4.4× | **1.77e-6** | 1.00e-6 |
+| ODE | 32 | IBFGS | 2.67 | 1.09 | 2.5× | 1.00e-6 | 1.00e-6 |
+| ODE | 64 | GD | 92.5 | 20.5 | 4.5× | 1.00e-6 | 1.00e-6 |
+| ODE | 64 | IGD | 48.6 | 6.96 | 7.0× | **2.12e-6** | 1.00e-6 |
+| ODE | 64 | IBFGS | 115 | 3.94 | 29× | 1.00e-6 | 1.00e-6 |
+| Laplace | 32 | GD | 4.35 | 2.23 | 2.0× | 9.99e-7 | 1.00e-6 |
+| Laplace | 32 | IGD | 0.631 | 0.536 | 1.2× | **1.48e-6** | 9.99e-7 |
+| Laplace | 32 | IBFGS | 0.210 | 0.0878 | 2.4× | 9.86e-7 | 9.64e-7 |
+| Laplace | 64 | GD | 55.5 | 27.4 | 2.0× | 9.99e-7 | 9.99e-7 |
+| Laplace | 64 | IGD | 5.93 | 6.12 | 0.97× (noise) | **1.34e-6** | 1.00e-6 |
+| Laplace | 64 | IBFGS | 1.15 | 0.778 | 1.5× | 9.92e-7 | 9.82e-7 |
 
-* The `recommended` preset is as fast or faster in every case, and every one of its runs is
-  covered by Theorem 6.9: H.8 is enforced on every direction, H.13 by the step, and H.12 holds at
-  **every** iteration by construction (certified γ). It ends at `‖∇F‖ = 10⁻⁶` to within 2 %; the
-  thesis IGD runs stop at `‖∇F‖` = 1.3–2.1·10⁻⁶ (their gradient error exceeds what H.12 allows).
+* The `recommended` preset is as fast or faster in every case (Laplace IGD at M = 64 is a tie
+  within timing noise), and every one of its runs is covered by Theorem 6.9: H.8 is enforced on
+  every direction, H.13 by the step, and H.12 holds at **every** iteration by construction
+  (certified γ). It ends at `‖∇F‖ = 10⁻⁶` to within 4 %; the thesis IGD runs stop at
+  `‖∇F‖` = 1.3–2.1·10⁻⁶ (their gradient error exceeds what H.12 allows).
 * The thesis IBFGS run on Laplace uses `t = 0.0267 ≈ 1.44/L` with `c1' = 10⁻³`, about 700 times
   the step H.13 admits for that `c1'`. With the calibrated controller the theory-consistent preset
-  lost this case by 2.5–3×; with certified γ and `c1' = 0.2, ζ = 0.1` it wins by 1.7–2×.
+  lost this case by 2.5–3×; with certified γ and `c1' = 0.2, ζ = 0.1` it wins by 1.5–2.4×.
   Exact error constants let ζ be large without risk, and a large ζ makes the solves cheap.
-* The certified preset is slower than the earlier calibrated one on the ODE (1.4–2.8×) and on
-  Laplace IGD (1.3×): that is the cost of a guarantee at every iteration instead of on average
-  (the calibrated controller violated H.12 in up to 8 % (ODE) and 33 % (Laplace) of the
-  iterations).
+* The largest gain, 29× on ODE IBFGS at M = 64, is spent at the end of the thesis run: below
+  `‖∇̃F‖ ≈ 10⁻⁵` its gradient norm stalls and climbs again before it converges, and that
+  stretch takes most of its 115 s (see `figures/convergence_M64.png`).
+* `figures/h12.png` checks H.12 at every iteration with the exact gradient: at the same ζ the
+  calibrated controller exceeds it in 3.9 % (Laplace IGD, by up to 38×), 1.7 % (Laplace IBFGS,
+  16×) and 0.03 % (ODE IGD, 1.1×) of the iterations; the certified controller never does.
 
 ### Relaxation factors (`simopt_omega_check`)
 

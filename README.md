@@ -1,115 +1,303 @@
+<div align="center">
+
 # SimOpt
 
-**Inexact first-order methods with general directions for PDE/ODE-constrained optimization.**
+**Inexact first-order methods with general directions for PDE/ODE-constrained optimization**
 
-SimOpt is the reference implementation of the methods defined in the doctoral thesis
-*Métodos inexatos de primeira ordem com direções gerais em otimização restrita por equações
-diferenciais* (TD008/2026, ITA/UNIFESP): the adaptive-tolerance gradient oracle **ARTEA**
-(Ch. 4, Alg. 7) and the inexact descent framework **IGDM-D** (Ch. 6), instantiated as the inexact
-gradient method (IGD) and the inexact BFGS method (IBFGS) of Sec. 7.1, applied to the two
-parameter-estimation problems of Ch. 2.
+*Reference implementation of the ARTEA gradient oracle and the IGDM-D descent framework*
 
-| Layer | What it contains |
-|---|---|
-| `linalg` | Prefactored Toeplitz Thomas (single, batched, accumulate), SOR in correction form, matrix-free restarted GMRES |
-| `problems` | `SecondOrderOde` (SOR with the relaxation factor of eq. 2.48, state and adjoint) and `Laplace2D` (AF1/ADI with periodic α, nα = 5, for the state; preconditioned restarted GMRES for the adjoint) |
-| `oracle` | `ArteaOracle` (Alg. 7) with pluggable tolerance controllers: fixed γ, scheduled γ, a calibrated γ (probes plus error feedback) and the default certified γ, computed from the exact constants of the gradient-error bound so that H.12 holds at every iteration; Hessian-based curvature estimate; `FixedToleranceOracle` for the exact-gradient reference method (GD) |
-| `optim` | `Igdmd` (constant, diminishing, or the admissible step of H.13 `θ·2c1/(c2²L)` with L from the Hessian of F), direction rules (steepest descent, BFGS with selectable curvature policy and H₀ scaling), and the `H8Safeguard` decorator that enforces (5.10a)–(5.10b) for any inner rule |
-| `app` | JSON configuration with presets, the `simopt` command line, and versioned run directories |
-| `python/simopt_analysis` | Readers, publication figures (vector PDF, colour-blind-safe), parameter sweeps |
+[![License: MIT](https://img.shields.io/badge/license-MIT-0072B2.svg)](LICENSE)
+[![C++20](https://img.shields.io/badge/C%2B%2B-20-009E73.svg)](CMakeLists.txt)
+[![CMake](https://img.shields.io/badge/build-CMake%20%E2%89%A5%203.21-555555.svg)](CMakePresets.json)
+[![Tests](https://img.shields.io/badge/tests-Catch2%20%C2%B7%20theory%20invariants-D55E00.svg)](tests)
+[![Cite](https://img.shields.io/badge/cite-thesis%20%26%20JCAM-CC79A7.svg)](#citing-simopt)
 
-The kernels allocate nothing inside the iteration loops, assemble the reduced gradient in O(M)
-without Jacobians, and are tested against finite differences, analytical solutions and the
-theoretical invariants (secant equation, positive definiteness, H.8, H.12).
+<table>
+<tr>
+<td align="center" width="50%">
+<img src="docs/media/ode_ibfgs.gif" alt="IBFGS fitting the solution of a boundary-value problem to 12 measurements" width="100%"><br>
+<sub><b>ODE</b>: identifying the 8 coefficients and boundary values of a 1-D boundary-value problem from 12 measurements (<a href="docs/media/ode_ibfgs.mp4">MP4, 1080p</a>)</sub>
+</td>
+<td align="center" width="50%">
+<img src="docs/media/laplace_ibfgs.gif" alt="IBFGS steering the solution of the Laplace equation through the measured nodes" width="100%"><br>
+<sub><b>Laplace</b>: recovering a boundary control of the 2-D Laplace equation from interior measurements (<a href="docs/media/laplace_ibfgs.mp4">MP4, 1080p</a>)</sub>
+</td>
+</tr>
+</table>
 
-## Build
+</div>
 
-Requirements: a C++20 compiler (GCC ≥ 11, Clang ≥ 14, MSVC 19.30), CMake ≥ 3.21, Ninja.
+SimOpt solves parameter-estimation problems constrained by differential equations with
+**gradients that are never exact**: every state and adjoint equation is solved only as accurately
+as the current iterate needs, and the descent method is designed to tolerate exactly that error.
+It implements the methods of the doctoral thesis *Métodos inexatos de primeira ordem com direções
+gerais em otimização restrita por equações diferenciais* (TD008/2026, ITA/UNIFESP), whose central
+ideas are also published in the *Journal of Computational and Applied Mathematics*
+([citation](#citing-simopt)).
+
+## Highlights
+
+- **Certified inexact gradients.** The tolerance controller computes the exact constants of the
+  gradient-error bound, so the relative-error condition **H.12**,
+  $\left\|\widetilde{\nabla} F(z_k) - \nabla F(z_k)\right\|_2 \le \zeta \left\|\nabla F(z_k)\right\|_2$,
+  holds **at every iteration**, not on average, and the step of **H.13** follows from the theory.
+- **Up to 29× faster than the thesis settings** with the same methods, the same solvers and the
+  same stopping test (12 cases, up to 1.7 million iterations; [validation](#validation)).
+- **Methods exactly as in the thesis.** SOR (eq. 2.48) for the ODE; AF1/ADI with Thomas sweeps
+  and preconditioned restarted GMRES for Laplace; ARTEA (Alg. 7); IGD and IBFGS inside IGDM-D.
+  Every parameter of the `recommended` preset is chosen by a documented study
+  ([`docs/PARAMETERS.md`](docs/PARAMETERS.md)).
+- **Engineered for speed.** No allocation in the iteration loop, the reduced gradient assembled in
+  O(M) without Jacobians, cache-blocked kernels, a TSC clock, about 0.7 µs per ODE iteration.
+- **Reproducible bit for bit.** The tolerance split is driven by a deterministic work model, not by
+  wall-clock time; every run records its resolved configuration, build and exact final gradient.
+- **Publication-ready output.** Figures typeset by LaTeX (vector PDF + 600 dpi PNG,
+  colour-blind-safe), animations of the optimization, resumable parameter sweeps.
+
+## The problems
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+**ODE: parameter identification** (thesis, Sec. 2.2)
+
+$$
+\begin{aligned}
+&\min_{z \in \mathbb{R}^8}\; F(z) = \sum_{i \in I} \bigl(u(x_i; z) - u^*_i\bigr)^2 + \lambda\,(z_0 - 1)^2\\
+&\text{s.t. } z_0 u'' + z_1 u' + z_2 u = z_3 + z_4 x + z_5 x^2 \text{ in } (0,1),\\
+&\phantom{\text{s.t. }} u(0) = z_6,\quad u(1) = z_7 .
+\end{aligned}
+$$
+
+State and adjoint: tridiagonal systems solved by SOR with the optimal relaxation factor.
+
+</td>
+<td width="50%" valign="top">
+
+**Laplace: boundary control** (thesis, Sec. 2.3)
+
+$$
+\begin{aligned}
+&\min_{z \in \mathbb{R}^3}\; F(z) = \sum_{i \in I} \bigl(u(x_i, y_i; z) - u^*_i\bigr)^2\\
+&\text{s.t. } \Delta u = 0 \text{ in } (0,1)^2,\\
+&\phantom{\text{s.t. }} u(1, y) = z_0 + z_1 y + z_2 y^2,\quad u = 0 \text{ elsewhere on } \partial\Omega .
+\end{aligned}
+$$
+
+State: AF1/ADI with Thomas sweeps. Adjoint: GMRES preconditioned by block SOR.
+
+</td>
+</tr>
+</table>
+
+## How it works
+
+At iterate $z_k$, **ARTEA** (Alg. 7) solves the state equation to a residual $R$ and the adjoint
+equation to a residual $r_\psi$, tightening the tolerances only until
+
+$$
+\left\|R\right\|_2 \le \gamma_1 \left\|\widetilde{\nabla} F(z_k)\right\|_2,
+\qquad
+\left\|r_\psi\right\|_2 \le \gamma_2 \left\|\widetilde{\nabla} F(z_k)\right\|_2 .
+$$
+
+The problems provide constants with
+$\left\|\widetilde{\nabla} F - \nabla F\right\|_2 \le D_R \left\|R\right\|_2 + D_\psi \left\|r_\psi\right\|_2$
+for any residuals (exact for Laplace, rigorous perturbation bounds between anchors for the ODE).
+The **certified** controller then sets
+
+$$
+\gamma_1 = \frac{\hat\zeta\, w}{D_R}, \qquad \gamma_2 = \frac{\hat\zeta\,(1 - w)}{D_\psi},
+\qquad \hat\zeta = \frac{\zeta}{1 + \zeta},
+$$
+
+which gives $\left\|\widetilde{\nabla} F - \nabla F\right\|_2 \le \zeta \left\|\nabla F\right\|_2$
+(H.12) at every certified iteration; the split $w$ only minimizes the solver work.
+**IGDM-D** (Ch. 6) takes any direction that satisfies the angle and length conditions H.8,
+$c_1' \left\|\widetilde{\nabla} F\right\|_2^2 \le -\widetilde{\nabla} F^{\top} s$ and
+$\left\|s\right\|_2 \le c_2' \left\|\widetilde{\nabla} F\right\|_2$
+(steepest descent for IGD, BFGS for IBFGS, with a safeguard that enforces H.8), and the step
+$t = \theta \cdot 2c_1/(c_2^2 L)$ of H.13 with $c_1, c_2$ from Thm. 6.4.
+
+```mermaid
+flowchart LR
+    A["IGDM-D<br/>(IGD, IBFGS)"] -- "z_k, ζ" --> B["ARTEA oracle"]
+    B -- "γ₁, γ₂" --- C["Certified γ<br/>(D_R, D_ψ)"]
+    B -- "tolerance τ_R" --> D["State solver<br/>SOR · AF1/ADI"]
+    B -- "tolerance τ_ψ" --> E["Adjoint solver<br/>SOR · GMRES"]
+    D --> B
+    E --> B
+    B -- "certified ∇̃F(z_k)" --> A
+```
+
+## Results
+
+### Validation
+
+`thesis` reproduces the settings of the thesis (Sec. 7.1); `recommended` keeps every method and
+sets the free parameters to the values chosen by the studies. Both stop at
+$\left\|\widetilde{\nabla} F(z_k)\right\|_2 \le 10^{-6}$, and every run records the exact gradient
+norm at its final point.
+
+<p align="center">
+<img src="docs/figures/speedup.png" alt="Wall time to convergence, thesis vs recommended, 12 cases" width="88%">
+</p>
+
+| Problem | M | Method | thesis (s) | recommended (s) | speed-up |
+|---|---:|---|---:|---:|---:|
+| ODE | 32 | GD | 10.2 | 3.57 | 2.8× |
+| ODE | 32 | IGD | 5.37 | 1.21 | 4.4× |
+| ODE | 32 | IBFGS | 2.67 | 1.09 | 2.5× |
+| ODE | 64 | GD | 92.5 | 20.5 | 4.5× |
+| ODE | 64 | IGD | 48.6 | 6.96 | 7.0× |
+| ODE | 64 | IBFGS | 115 | 3.94 | **29×** |
+| Laplace | 32 | GD | 4.35 | 2.23 | 2.0× |
+| Laplace | 32 | IGD | 0.631 | 0.536 | 1.2× |
+| Laplace | 32 | IBFGS | 0.210 | 0.088 | 2.4× |
+| Laplace | 64 | GD | 55.5 | 27.4 | 2.0× |
+| Laplace | 64 | IGD | 5.93 | 6.12 | 0.97× (noise) |
+| Laplace | 64 | IBFGS | 1.15 | 0.778 | 1.5× |
+
+<sub>Intel i5-11400H, GCC 16, release build, one core. The thesis IGD settings stop with an exact
+gradient norm up to 2.1× above the tolerance; the recommended runs reach it.</sub>
+
+<p align="center">
+<img src="docs/figures/convergence_M64.png" alt="Gradient norm vs wall time, M = 64, every problem and method" width="100%">
+</p>
+
+### H.12 at every iteration
+
+The calibrated controller (probes plus error feedback) meets H.12 on average but violates it in
+up to 4 % of the iterations, by up to 38×. The certified controller never does, at a comparable cost.
+
+<p align="center">
+<img src="docs/figures/h12.png" alt="Relative gradient error divided by zeta, calibrated vs certified gamma" width="100%">
+</p>
+
+### Inside a run
+
+<table>
+<tr>
+<td width="50%"><img src="docs/figures/artea_ode_ibfgs_M32.png" alt="ARTEA tolerances, residuals and gammas, ODE IBFGS"></td>
+<td width="50%"><img src="docs/figures/cost_M64.png" alt="Share of the wall time per component, M = 64"><br><br>
+<img src="docs/figures/solution_laplace.png" alt="Optimized Laplace state with the measured nodes"></td>
+</tr>
+<tr>
+<td><sub>Requested tolerances, attained residuals and the certified γ along an IBFGS run.</sub></td>
+<td><sub>Where the time goes, and the optimized Laplace state with each measured node filled with its measured value.</sub></td>
+</tr>
+</table>
+
+<details>
+<summary><b>Parameter studies</b> (how the <code>recommended</code> values were chosen)</summary>
+
+<p align="center">
+<img src="docs/figures/study_e09d_igd.png" alt="Wall time vs zeta safety for IGD" width="100%">
+<img src="docs/figures/study_e09d_ibfgs.png" alt="Wall time vs zeta safety and c1' for IBFGS" width="100%">
+</p>
+
+Sixteen studies (initial guesses, GMRES restart and preconditioner, ζ, c₁′, curvature policy,
+H₀ scaling, step fraction θ, tolerance ceiling, cost split, certified γ) are scripted in
+[`experiments/`](experiments) and documented, with their tables, in
+[`docs/PARAMETERS.md`](docs/PARAMETERS.md).
+
+</details>
+
+## Quick start
+
+Requirements: a C++20 compiler (GCC ≥ 11, Clang ≥ 14, MSVC 19.30), CMake ≥ 3.21 and Ninja;
 nlohmann_json and Catch2 v3 are used if installed and fetched otherwise.
 
 ```bash
-cmake --preset release            # -O3, LTO; "native" adds -march=native
+cmake --preset release            # -O3, LTO   ("native" adds -march=native)
 cmake --build --preset release
 ctest --preset release            # unit, contract and theory tests
+
+build/release/simopt run configs/recommended/ode_ibfgs.json --out runs/ode
 ```
 
-Presets: `release`, `native`, `debug` (AddressSanitizer + UBSan), `debug-nosan`.
-
-`simopt_bench` (option `SIMOPT_BUILD_BENCH`, on by default) times cold solves of every solver and
-reports the cost per iteration and unknown. On an i5-11400H (release, GCC 16): SOR ≈ 3 ns, AF1 ≈
-3–3.7 ns and preconditioned GMRES ≈ 10–12 ns per iteration per unknown (GMRES does one stencil
-product, one block-SOR sweep and CGS2 per iteration).
-
-## Run
-
-```bash
-# thesis settings (Sec. 7.1), ODE problem, IBFGS, M = 64
-build/release/simopt run configs/thesis/ode_ibfgs.json
-
-# any value can be overridden from the command line
-build/release/simopt run configs/recommended/laplace_igd.json --set problem.M=48 --out runs/lap48
-
-simopt resolve configs/thesis/ode_igd.json     # print the fully resolved configuration
-simopt check-gradient configs/thesis/ode_gd.json  # adjoint vs finite differences
-simopt defaults thesis ode ibfgs                # preset defaults
-```
-
-A configuration names a `preset` and overrides what it needs:
+A configuration names a preset and overrides what it needs; unknown keys are rejected with a
+suggestion.
 
 ```json
 {
   "preset": "recommended",
   "method": "ibfgs",
   "problem": { "type": "laplace", "M": 64 },
-  "output":  { "dir": "runs/laplace_ibfgs_M64" }
+  "output":  { "dir": "runs/laplace_ibfgs_M64", "snapshots": 40 }
 }
 ```
 
-* `thesis` reproduces the settings of Sec. 7.1 (γ₁ = 60, γ₂ = 3 for IGD; γ = 10⁻³ / 10⁻¹ for
-  IBFGS; τ = 10⁻⁹ for GD; ε = 10⁻⁶; constant steps inversely proportional to the number of
-  measurements).
-* `recommended` keeps every method unchanged and sets the free parameters (tolerance controller,
-  curvature policy, H₀ scaling, initial guesses, GMRES restart, ...) to the values chosen by the
-  studies in `experiments/` (see `docs/PARAMETERS.md`).
+```bash
+simopt run cfg.json --set problem.M=48 --out runs/m48   # override any value
+simopt resolve cfg.json                                 # fully resolved configuration
+simopt check-gradient cfg.json                          # adjoint vs finite differences
+simopt defaults thesis ode ibfgs                        # preset defaults
+```
 
-Each run writes a directory with `run.json` (resolved configuration, problem description,
-summary, exact gradient norm at the final point, build information), `iterations.csv`,
-`measurements.csv` and `field_u.csv`.
+Each run directory holds `run.json` (resolved configuration, problem, summary, exact final
+gradient, build), `iterations.csv`, `measurements.csv`, `field_u.csv` and, with
+`output.snapshots`, `snapshots.csv`.
 
-## Figures
+### Figures and animations
 
 ```bash
 pip install -e python
-simopt-analysis summary runs/thesis/*
-simopt-analysis plot runs/thesis/ode_* --out figures/
+simopt-analysis summary runs/*
+simopt-analysis plot runs/* --out figures/        # LaTeX-typeset PDF + PNG
+simopt-analysis animate runs/laplace_ibfgs_M64    # MP4 (1080p) + GIF, needs ffmpeg
+
+python experiments/validate.py                    # thesis vs recommended, 24 runs
+python experiments/gallery.py --videos            # every figure and video of this page
 ```
 
-Figures are vector PDF with embedded TrueType fonts (plus 600 dpi PNG), in a fixed
-colour-blind-safe palette with a redundant marker and line style per series.
+## Architecture
 
-## Repository layout
+Strict layers, each depending only on the ones below; algorithms publish events and never do I/O.
 
+| Layer | Contents |
+|---|---|
+| `core` | vectors, solver control and reports, TSC clock |
+| `linalg` | prefactored Toeplitz Thomas (single, batched, accumulate), SOR in correction form, matrix-free restarted GMRES with CGS2 |
+| `problems` | `SecondOrderOde`, `Laplace2D`: state, adjoint, reduced gradient, error constants |
+| `oracle` | `ArteaOracle` with fixed, scheduled, calibrated and certified γ; `FixedToleranceOracle` for GD |
+| `optim` | `Igdmd` with constant, diminishing or H.13 steps; steepest descent, BFGS, the H.8 safeguard |
+| `app` | JSON presets with validation, the `simopt` command line, versioned run directories |
+| `python/simopt_analysis` | readers, LaTeX figures, animations, sweeps |
+
+Details: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+
+## Citing SimOpt
+
+If SimOpt is useful in your work, please cite the thesis that defines the methods and the article
+in the *Journal of Computational and Applied Mathematics*. GitHub's **Cite this repository**
+button (from [`CITATION.cff`](CITATION.cff)) gives both.
+
+```bibtex
+@phdthesis{Macedo2026SimOpt,
+  author = {Macedo, Humberto Gimenes},
+  title  = {M{\'e}todos inexatos de primeira ordem com dire{\c{c}}{\~o}es gerais em otimiza{\c{c}}{\~a}o
+            restrita por equa{\c{c}}{\~o}es diferenciais: an{\'a}lise de converg{\^e}ncia e de
+            propaga{\c{c}}{\~a}o de erro},
+  school = {Instituto Tecnol{\'o}gico de Aeron{\'a}utica and Universidade Federal de S{\~a}o Paulo},
+  address = {S{\~a}o Jos{\'e} dos Campos, Brazil},
+  year   = {2026},
+  type   = {Tese de Doutorado (TD008/2026)}
+}
 ```
-include/simopt/   public headers (core, linalg, problems, oracle, optim, instrument, app)
-src/              implementation
-apps/simopt/      command-line program
-tests/            Catch2 tests
-configs/          thesis and recommended configurations
-experiments/      parameter studies that justify the recommended preset
-python/           simopt_analysis package
-docs/             architecture and parameter notes
-legacy/           pre-2.0 code, kept for the back-to-back validation
+
+<!-- JCAM-REFERENCE: replace with the published reference (title, volume, article number, DOI). -->
+```bibtex
+@article{MacedoBueno2025JCAM,
+  author  = {Macedo, Humberto Gimenes and Bueno, Luis Felipe},
+  title   = {TITLE},
+  journal = {Journal of Computational and Applied Mathematics},
+  year    = {2025},
+  doi     = {DOI}
+}
 ```
-
-## Citation
-
-If you use SimOpt, please cite the thesis that defines the methods it implements
-(see `CITATION.cff`; GitHub shows a "Cite this repository" button):
-
-> MACEDO, H. G. *Métodos inexatos de primeira ordem com direções gerais em otimização
-> restrita por equações diferenciais: análise de convergência e de propagação de erro.*
-> Tese (Doutorado em Pesquisa Operacional), ITA/UNIFESP, São José dos Campos, 2026.
 
 ## License
 
-MIT, see `LICENSE`. © 2025–2026 Humberto Gimenes Macedo.
+MIT, see [`LICENSE`](LICENSE). © 2025–2026 Humberto Gimenes Macedo.

@@ -40,6 +40,33 @@ void IterationRecorder::onIteration(const instrument::IterationEvent& e) {
     }
 }
 
+// ------------------------------------------------------------------------------- snapshots
+
+SnapshotRecorder::SnapshotRecorder(const problems::Problem& p, const oracle::GradientOracle& o, int perDecade)
+    : p_(p), o_(o), perDecade_(perDecade) {
+    require(perDecade >= 1, "output.snapshots must be >= 1 (snapshots per decade of iterations)");
+}
+
+void SnapshotRecorder::advance(int k) {
+    while (next_ <= k) {  // log-spaced, distinct, increasing
+        const double v = std::round(std::pow(10.0, static_cast<double>(j_++) / perDecade_));
+        if (v > 2e9) {
+            next_ = -1;  // past any reachable k
+            return;
+        }
+        next_ = static_cast<int>(v);
+    }
+}
+
+void SnapshotRecorder::onIteration(const instrument::IterationEvent& e) {
+    const bool last = e.step == 0.0;
+    if (e.k != next_ && !last) return;
+    layout_ = p_.stateField(o_.workspace());
+    snaps_.push_back({e.k, e.elapsed, e.objective, e.gradNorm, *e.z, layout_.values});
+    layout_.values.clear();
+    advance(e.k);
+}
+
 // ---------------------------------------------------------------------------------- output
 
 json buildInfo() {
@@ -115,6 +142,11 @@ RunOutput runExperiment(const json& resolved, bool verbose) {
     Experiment e = build(resolved, &bus);
     IterationRecorder rec(every, e.problem.get(), out.value("check_h12_every", 0L));
     if (recordIters) bus.subscribe(rec);
+    std::unique_ptr<SnapshotRecorder> snaps;
+    if (const int n = out.value("snapshots", 0); n > 0) {
+        snaps = std::make_unique<SnapshotRecorder>(*e.problem, *e.oracle, n);
+        bus.subscribe(*snaps);
+    }
     if (verbose)
         std::cerr << "simopt: " << resolved["method"].get<std::string>() << " on " << e.problem->name()
                   << " (M=" << resolved["problem"]["M"] << ", preset " << resolved["preset"].get<std::string>()
@@ -167,6 +199,23 @@ RunOutput runExperiment(const json& resolved, bool verbose) {
                 f << m.index[i] << ',' << m.x[i] << ',';
                 if (!m.y.empty()) f << m.y[i] << ',';
                 f << m.target[i] << '\n';
+            }
+        }
+        if (snaps && !snaps->snapshots().empty()) {
+            // one line per snapshot: k, elapsed, F, |g~|, z_0..z_{n-1}, then the field values
+            const auto& L = snaps->layout();
+            const auto& ss = snaps->snapshots();
+            std::ofstream f(fs::path(dir) / "snapshots.csv");
+            f << std::setprecision(10);
+            f << "# rows=" << L.rows << " cols=" << L.cols << " nz=" << ss.front().z.size()
+              << " column-major; line 2: node coordinates; then k,elapsed,objective,grad_norm,z...,u...\n";
+            for (std::size_t i = 0; i < L.x.size(); ++i) f << (i ? "," : "") << L.x[i];
+            f << '\n';
+            for (const auto& sn : ss) {
+                f << sn.k << ',' << sn.elapsed << ',' << sn.objective << ',' << sn.gradNorm;
+                for (double v : sn.z) f << ',' << v;
+                for (double v : sn.u) f << ',' << v;
+                f << '\n';
             }
         }
         if (out.value("fields", true)) {
