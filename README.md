@@ -43,7 +43,7 @@ Comp. Appl. Math. **45**, 413 (2026) ([citation](#citing-simopt)).
 
 - **Certified inexact gradients.** The tolerance controller computes the exact constants of the
   gradient-error bound, so the relative-error condition **H.12**,
-  $\left\|\widetilde{\nabla} F(z_k) - \nabla F(z_k)\right\|_2 \le \zeta \left\|\nabla F(z_k)\right\|_2$,
+  $`\left\|\widetilde{\nabla} F(z_k) - \nabla F(z_k)\right\|_2 \le \zeta \left\|\nabla F(z_k)\right\|_2`$,
   holds **at every iteration**, not on average, and the step of **H.13** follows from the theory.
 - **Up to 29× faster than the thesis settings** with the same methods, the same solvers and the
   same stopping test (12 cases, up to 1.7 million iterations; [validation](#validation)).
@@ -60,79 +60,75 @@ Comp. Appl. Math. **45**, 413 (2026) ([citation](#citing-simopt)).
 
 ## The problems
 
-<table>
-<tr>
-<td width="50%" valign="top">
+### ODE: parameter identification (thesis, Sec. 2.2)
 
-**ODE: parameter identification** (thesis, Sec. 2.2)
-
-$$
+```math
 \begin{aligned}
 &\min_{z \in \mathbb{R}^8}\; F(z) = \sum_{i \in I} \bigl(u(x_i; z) - u^*_i\bigr)^2 + \lambda\,(z_0 - 1)^2\\
-&\text{s.t. } z_0 u'' + z_1 u' + z_2 u = z_3 + z_4 x + z_5 x^2 \text{ in } (0,1),\\
-&\phantom{\text{s.t. }} u(0) = z_6,\quad u(1) = z_7 .
+&\text{s.t. } z_0 u'' + z_1 u' + z_2 u = z_3 + z_4 x + z_5 x^2 \text{ in } (0,1),\qquad u(0) = z_6,\quad u(1) = z_7 .
 \end{aligned}
-$$
+```
 
 State and adjoint: tridiagonal systems solved by SOR with the optimal relaxation factor.
 
-</td>
-<td width="50%" valign="top">
+### Laplace: boundary control (thesis, Sec. 2.3)
 
-**Laplace: boundary control** (thesis, Sec. 2.3)
-
-$$
+```math
 \begin{aligned}
 &\min_{z \in \mathbb{R}^3}\; F(z) = \sum_{i \in I} \bigl(u(x_i, y_i; z) - u^*_i\bigr)^2\\
-&\text{s.t. } \Delta u = 0 \text{ in } (0,1)^2,\\
-&\phantom{\text{s.t. }} u(1, y) = z_0 + z_1 y + z_2 y^2,\quad u = 0 \text{ elsewhere on } \partial\Omega .
+&\text{s.t. } \Delta u = 0 \text{ in } \Omega = (0,1)^2,\qquad u(1, y) = z_0 + z_1 y + z_2 y^2,\quad u = 0 \text{ elsewhere on } \partial\Omega .
 \end{aligned}
-$$
+```
 
 State: AF1/ADI with Thomas sweeps. Adjoint: GMRES preconditioned by block SOR.
 
-</td>
-</tr>
-</table>
-
 ## How it works
 
-At iterate $z_k$, **ARTEA** (Alg. 7) solves the state equation to a residual $R$ and the adjoint
-equation to a residual $r_\psi$, tightening the tolerances only until
+At iterate $`z_k`$, **ARTEA** (Alg. 7) solves the state equation to a residual $`R`$ and the
+adjoint equation to a residual $`r_\psi`$, tightening the tolerances only until
 
-$$
+```math
 \left\|R\right\|_2 \le \gamma_1 \left\|\widetilde{\nabla} F(z_k)\right\|_2,
 \qquad
 \left\|r_\psi\right\|_2 \le \gamma_2 \left\|\widetilde{\nabla} F(z_k)\right\|_2 .
-$$
+```
 
-The problems provide constants with
-$\left\|\widetilde{\nabla} F - \nabla F\right\|_2 \le D_R \left\|R\right\|_2 + D_\psi \left\|r_\psi\right\|_2$
+The problems provide constants $`D_R`$ and $`D_\psi`$ with
+
+```math
+\left\|\widetilde{\nabla} F - \nabla F\right\|_2 \le D_R \left\|R\right\|_2 + D_\psi \left\|r_\psi\right\|_2
+```
+
 for any residuals (exact for Laplace, rigorous perturbation bounds between anchors for the ODE).
 The **certified** controller then sets
 
-$$
+```math
 \gamma_1 = \frac{\hat\zeta\, w}{D_R}, \qquad \gamma_2 = \frac{\hat\zeta\,(1 - w)}{D_\psi},
 \qquad \hat\zeta = \frac{\zeta}{1 + \zeta},
-$$
+```
 
-which gives $\left\|\widetilde{\nabla} F - \nabla F\right\|_2 \le \zeta \left\|\nabla F\right\|_2$
-(H.12) at every certified iteration; the split $w$ only minimizes the solver work.
+which gives $`\left\|\widetilde{\nabla} F - \nabla F\right\|_2 \le \zeta \left\|\nabla F\right\|_2`$
+(H.12) at every certified iteration; the split $`w`$ only minimizes the solver work.
 **IGDM-D** (Ch. 6) takes any direction that satisfies the angle and length conditions H.8,
-$c_1' \left\|\widetilde{\nabla} F\right\|_2^2 \le -\widetilde{\nabla} F^{\top} s$ and
-$\left\|s\right\|_2 \le c_2' \left\|\widetilde{\nabla} F\right\|_2$
+$`c_1' \left\|\widetilde{\nabla} F\right\|_2^2 \le -\widetilde{\nabla} F^{\top} s`$ and
+$`\left\|s\right\|_2 \le c_2' \left\|\widetilde{\nabla} F\right\|_2`$
 (steepest descent for IGD, BFGS for IBFGS, with a safeguard that enforces H.8), and the step
-$t = \theta \cdot 2c_1/(c_2^2 L)$ of H.13 with $c_1, c_2$ from Thm. 6.4.
+$`t = \theta \cdot 2c_1/(c_2^2 L)`$ of H.13 with $`c_1, c_2`$ from Thm. 6.4.
 
 ```mermaid
-flowchart LR
-    A["IGDM-D<br/>(IGD, IBFGS)"] -- "z_k, ζ" --> B["ARTEA oracle"]
-    B -- "γ₁, γ₂" --- C["Certified γ<br/>(D_R, D_ψ)"]
-    B -- "tolerance τ_R" --> D["State solver<br/>SOR · AF1/ADI"]
-    B -- "tolerance τ_ψ" --> E["Adjoint solver<br/>SOR · GMRES"]
-    D --> B
-    E --> B
-    B -- "certified ∇̃F(z_k)" --> A
+flowchart TB
+    A["<b>IGDM-D</b><br/>IGD or IBFGS direction, step of H.13"]
+    B["<b>ARTEA oracle</b><br/>Alg. 7"]
+    C["<b>Certified γ</b><br/>exact constants D_R, D_ψ"]
+    D["<b>State solver</b><br/>SOR (ODE) · AF1/ADI (Laplace)"]
+    E["<b>Adjoint solver</b><br/>SOR (ODE) · GMRES (Laplace)"]
+    A -- "iterate z_k" --> B
+    C -- "γ₁, γ₂" --> B
+    B -- "tolerance τ_R" --> D
+    B -- "tolerance τ_ψ" --> E
+    D -- "state u, residual R" --> B
+    E -- "adjoint ψ, residual r_ψ" --> B
+    B -- "gradient with H.12 certified" --> A
 ```
 
 ## Results
@@ -141,7 +137,7 @@ flowchart LR
 
 `thesis` reproduces the settings of the thesis (Sec. 7.1); `recommended` keeps every method and
 sets the free parameters to the values chosen by the studies. Both stop at
-$\left\|\widetilde{\nabla} F(z_k)\right\|_2 \le 10^{-6}$, and every run records the exact gradient
+$`\left\|\widetilde{\nabla} F(z_k)\right\|_2 \le 10^{-6}`$, and every run records the exact gradient
 norm at its final point.
 
 <p align="center">
