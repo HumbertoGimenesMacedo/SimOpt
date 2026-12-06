@@ -5,7 +5,8 @@
 #include <algorithm>
 #include <map>
 #include <set>
-#include <sstream>
+#include <ranges>
+#include <string_view>
 #include <vector>
 
 namespace simopt::app {
@@ -23,10 +24,8 @@ void applyOverride(json& doc, const std::string& assignment) {
         value = raw;
     }
     json* node = &doc;
-    std::stringstream ss(path);
-    std::string part;
     std::vector<std::string> parts;
-    while (std::getline(ss, part, '.')) parts.push_back(part);
+    for (auto part : std::views::split(path, '.')) parts.emplace_back(std::string_view(part));
     for (std::size_t i = 0; i + 1 < parts.size(); ++i) node = &(*node)[parts[i]];
     (*node)[parts.back()] = value;
 }

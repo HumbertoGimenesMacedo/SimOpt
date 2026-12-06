@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.20)
 project(SimOpt VERSION 2.0.0 LANGUAGES CXX
         DESCRIPTION "Inexact first-order methods for PDE/ODE-constrained optimization (ARTEA + IGDM-D)")
 
-set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
@@ -48,7 +48,7 @@ configure_file(cmake/version.hpp.in ${CMAKE_CURRENT_BINARY_DIR}/generated/simopt
 
 # ---- common flags ----
 add_library(simopt_options INTERFACE)
-target_compile_features(simopt_options INTERFACE cxx_std_17)
+target_compile_features(simopt_options INTERFACE cxx_std_23)
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
   target_compile_options(simopt_options INTERFACE -Wall -Wextra -Wpedantic -Wshadow -fno-math-errno)
   # never -ffast-math: it breaks NaN/Inf handling and bitwise reproducibility
@@ -67,6 +67,23 @@ endif()
 if(WIN32)
   target_compile_definitions(simopt_options INTERFACE _USE_MATH_DEFINES NOMINMAX)
 endif()
+
+# std::print: some libstdc++ builds (MinGW-w64) keep its terminal support in libstdc++exp
+include(CheckCXXSourceCompiles)
+set(_print_src "#include <print>\nint main() { std::println(\"{}\", 1); }")
+set(CMAKE_REQUIRED_FLAGS "${CMAKE_CXX${CMAKE_CXX_STANDARD}_STANDARD_COMPILE_OPTION}")
+check_cxx_source_compiles("${_print_src}" SIMOPT_PRINT_LINKS)
+if(NOT SIMOPT_PRINT_LINKS)
+  set(CMAKE_REQUIRED_LIBRARIES stdc++exp)
+  check_cxx_source_compiles("${_print_src}" SIMOPT_PRINT_NEEDS_STDCXXEXP)
+  unset(CMAKE_REQUIRED_LIBRARIES)
+  if(SIMOPT_PRINT_NEEDS_STDCXXEXP)
+    target_link_libraries(simopt_options INTERFACE stdc++exp)
+  else()
+    message(FATAL_ERROR "SimOpt needs a C++23 standard library with std::print (GCC >= 14, Clang >= 18, MSVC >= 19.37)")
+  endif()
+endif()
+unset(CMAKE_REQUIRED_FLAGS)
 
 if(SIMOPT_LTO)
   include(CheckIPOSupported)

@@ -10,7 +10,7 @@ Reference implementation of the ARTEA gradient oracle and the IGDM-D descent fra
 [![Release](https://img.shields.io/github/v/release/HumbertoGimenesMacedo/sim-opt?color=E69F00)](https://github.com/HumbertoGimenesMacedo/sim-opt/releases/latest)
 [![API docs](https://img.shields.io/badge/docs-API%20reference-56B4E9.svg)](https://humbertogimenesmacedo.github.io/sim-opt/)
 [![Article](https://img.shields.io/badge/DOI-10.1007%2Fs40314--026--03794--2-CC79A7.svg)](https://doi.org/10.1007/s40314-026-03794-2)
-[![C++17](https://img.shields.io/badge/C%2B%2B-17-009E73.svg)](CMakeLists.txt)
+[![C++23](https://img.shields.io/badge/C%2B%2B-23-009E73.svg)](CMakeLists.txt)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0072B2.svg)](LICENSE)
 
 [Quick start](#quick-start) ·
@@ -70,8 +70,8 @@ as the current iterate needs, and the descent method is designed to tolerate exa
 > and run `bin/simopt run configs/recommended/ode_ibfgs.json --out runs/ode`. The `x86-64-v3`
 > builds (`…-v3`) are faster on Intel Haswell, AMD Zen and newer processors (AVX2 and FMA).
 
-To build from source you need a C++17 compiler (GCC or Clang on Linux, MinGW-w64 GCC on
-Windows), CMake ≥ 3.21 and Ninja. nlohmann_json and Catch2 v3 are used if installed and fetched
+To build from source you need a C++23 compiler (GCC ≥ 14 or Clang ≥ 18 on Linux, MinGW-w64
+GCC ≥ 14 on Windows), CMake ≥ 3.21 and Ninja. nlohmann_json and Catch2 v3 are used if installed and fetched
 otherwise.
 
 ```bash

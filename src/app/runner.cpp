@@ -5,7 +5,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
-#include <iostream>
+#include <print>
 
 #include "simopt/oracle/artea.hpp"
 #include "simopt/oracle/calibrated_gamma.hpp"
@@ -148,16 +148,14 @@ RunOutput runExperiment(const json& resolved, bool verbose) {
         bus.subscribe(*snaps);
     }
     if (verbose)
-        std::cerr << "simopt: " << resolved["method"].get<std::string>() << " on " << e.problem->name()
-                  << " (M=" << resolved["problem"]["M"] << ", preset " << resolved["preset"].get<std::string>()
-                  << ")\n";
+        std::println(stderr, "simopt: {} on {} (M={}, preset {})", resolved["method"].get<std::string>(),
+                     e.problem->name(), resolved["problem"]["M"].dump(), resolved["preset"].get<std::string>());
     RunOutput r;
     r.summary = e.optimizer->run(e.z0);
     const auto& s = r.summary;
     if (verbose)
-        std::cerr << "simopt: " << instrument::toString(s.reason) << " after " << s.iterations
-                  << " iterations, " << std::setprecision(4) << s.seconds << " s, |g~| = " << s.gradNorm
-                  << ", F = " << s.objective << "\n";
+        std::println(stderr, "simopt: {} after {} iterations, {:.4g} s, |g~| = {:.4g}, F = {:.4g}",
+                     instrument::toString(s.reason), s.iterations, s.seconds, s.gradNorm, s.objective);
 
     json& rec_ = r.record;
     rec_["schema_version"] = 1;
@@ -182,7 +180,7 @@ RunOutput runExperiment(const json& resolved, bool verbose) {
         const auto ref = oracle::referenceGradient(*e.problem, s.z);
         rec_["reference"] = {{"grad_norm", ref.gradNorm}, {"objective", ref.objective},
                              {"grad", ref.grad}, {"ok", ref.ok}};
-        if (verbose) std::cerr << "simopt: reference |grad F(z*)| = " << ref.gradNorm << "\n";
+        if (verbose) std::println(stderr, "simopt: reference |grad F(z*)| = {:.4g}", ref.gradNorm);
     }
     rec_["build"] = buildInfo();
 

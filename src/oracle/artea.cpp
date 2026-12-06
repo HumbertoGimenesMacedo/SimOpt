@@ -2,7 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
-#include <sstream>
+#include <format>
 
 namespace simopt::oracle {
 
@@ -12,11 +12,7 @@ FixedGamma::FixedGamma(double g1, double g2) : g1_(g1), g2_(g2) {
     require(g1 > 0 && g2 > 0, "fixed gamma: gamma1 and gamma2 must be > 0");
 }
 
-std::string FixedGamma::describe() const {
-    std::ostringstream os;
-    os << "fixed(" << g1_ << "," << g2_ << ")";
-    return os.str();
-}
+std::string FixedGamma::describe() const { return std::format("fixed({:g},{:g})", g1_, g2_); }
 
 ScheduledGamma::ScheduledGamma(double g1, double g2, std::function<double(int)> phi, std::string label)
     : g1_(g1), g2_(g2), phi_(std::move(phi)), label_(std::move(label)) {

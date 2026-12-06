@@ -3,6 +3,19 @@
 All notable changes to SimOpt. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project uses [semantic versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- C++23 (GCC ≥ 14, Clang ≥ 18, MSVC ≥ 19.37): `std::print` and `std::format` for messages and
+  descriptions, ranges in the configuration layer. The optimization path is bit-for-bit
+  unchanged (checked by `experiments/regression.py` on the 24 validation runs).
+- `--out` accepts any directory name (it is passed to the configuration as a JSON string).
+
+### Added
+
+- `experiments/regression.py`: bit-for-bit regression of the optimization path.
+
 ## [2.0.0] — 2026-12-05
 
 A complete rewrite, consistent with the thesis and the article. The methods are unchanged.

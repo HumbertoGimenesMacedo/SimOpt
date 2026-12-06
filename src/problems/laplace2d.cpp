@@ -7,7 +7,8 @@
 #include <limits>
 #include <numeric>
 #include <set>
-#include <sstream>
+#include <format>
+#include <iterator>
 
 #include "simopt/core/rng.hpp"
 
@@ -43,12 +44,9 @@ double poly(const Vec& z, double y) {  // Horner, as the original code
 }
 
 std::string fmtVec(const Vec& v) {
-    std::ostringstream os;
-    os.precision(17);
-    os << '[';
-    for (std::size_t i = 0; i < v.size(); ++i) os << (i ? "," : "") << v[i];
-    os << ']';
-    return os.str();
+    std::string s = "[";
+    for (std::size_t i = 0; i < v.size(); ++i) std::format_to(std::back_inserter(s), "{}{:.17g}", i ? "," : "", v[i]);
+    return s + ']';
 }
 
 }  // namespace
@@ -395,9 +393,8 @@ Measurements Laplace2D::measurements() const {
 }
 
 std::vector<std::pair<std::string, std::string>> Laplace2D::describe() const {
-    std::ostringstream al;
-    al.precision(10);
-    for (std::size_t i = 0; i < alpha_.size(); ++i) al << (i ? "," : "") << alpha_[i];
+    std::string al;
+    for (std::size_t i = 0; i < alpha_.size(); ++i) std::format_to(std::back_inserter(al), "{}{:.10g}", i ? "," : "", alpha_[i]);
     const bool fixed = opt_.restart.kind == linalg::GmresRestart::Kind::Fixed;
     return {{"type", "laplace"},
             {"M", std::to_string(M_)},
@@ -409,7 +406,7 @@ std::vector<std::pair<std::string, std::string>> Laplace2D::describe() const {
             {"state_solver", "af1"},
             {"n_alpha", std::to_string(alpha_.size())},
             {"alpha_range", opt_.alphaRange == AlphaRange::Thesis ? "thesis_mu1_muM" : "legacy_1_4h-2"},
-            {"alphas", "[" + al.str() + "]"},
+            {"alphas", "[" + al + "]"},
             {"adjoint_solver", "gmres"},
             {"gmres_restart", fixed ? std::to_string(opt_.restart.m) : "legacy_adaptive"},
             {"precond_omega", std::to_string(omegaP_)},

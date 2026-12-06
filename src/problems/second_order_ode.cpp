@@ -7,7 +7,8 @@
 #include <array>
 #include <cmath>
 #include <limits>
-#include <sstream>
+#include <format>
+#include <iterator>
 
 namespace simopt::problems {
 
@@ -32,12 +33,9 @@ OdeWorkspace& cast(Workspace& w) { return static_cast<OdeWorkspace&>(w); }
 const OdeWorkspace& cast(const Workspace& w) { return static_cast<const OdeWorkspace&>(w); }
 
 std::string fmtVec(const Vec& v) {
-    std::ostringstream os;
-    os.precision(17);
-    os << '[';
-    for (std::size_t i = 0; i < v.size(); ++i) os << (i ? "," : "") << v[i];
-    os << ']';
-    return os.str();
+    std::string s = "[";
+    for (std::size_t i = 0; i < v.size(); ++i) std::format_to(std::back_inserter(s), "{}{:.17g}", i ? "," : "", v[i]);
+    return s + ']';
 }
 
 }  // namespace
