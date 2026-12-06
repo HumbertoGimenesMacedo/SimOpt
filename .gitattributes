@@ -2,3 +2,6 @@
 *.mp4 binary
 *.png binary
 *.pdf binary
+*.gif binary
+# the code written during the thesis is archived; keep it out of the language statistics
+legacy/** linguist-vendored

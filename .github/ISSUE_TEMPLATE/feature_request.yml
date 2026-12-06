@@ -1,0 +1,23 @@
+name: Feature request
+description: Suggest an improvement, a new problem or a new output
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: The methods are those of the thesis and the article; changes to them need a reference that justifies them (see CONTRIBUTING.md).
+  - type: textarea
+    id: need
+    attributes:
+      label: What you need
+      description: The problem you are trying to solve.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+  - type: textarea
+    id: references
+    attributes:
+      label: References
+      description: Articles, theses or results that support the change, if any.

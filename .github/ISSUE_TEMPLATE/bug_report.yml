@@ -1,0 +1,39 @@
+name: Bug report
+description: Something does not build, crashes, or gives a wrong result
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Thank you for the report. The `run.json` of a run holds the resolved configuration and the build, which is usually all we need.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you expected and what you got instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce
+      description: The command and the configuration (or attach `run.json`).
+      render: shell
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      placeholder: "v2.0.0 or a commit hash"
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Platform and compiler
+      placeholder: "Ubuntu 24.04, GCC 14, preset release"
+  - type: textarea
+    id: logs
+    attributes:
+      label: Output or error messages
+      render: text

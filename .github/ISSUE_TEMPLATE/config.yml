@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Article (open access)
+    url: https://doi.org/10.1007/s40314-026-03794-2
+    about: The theory behind ARTEA, the certified tolerances and IGDM-D.
+  - name: Report a security problem
+    url: https://github.com/HumbertoGimenesMacedo/sim-opt/security/advisories/new
+    about: Please report vulnerabilities privately, not in a public issue.
